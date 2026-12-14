@@ -743,14 +743,14 @@
     const et = o.payment === "etransfer";
     const head = et ? "Payer (e-Transfer)" : o.payment === "square" ? "Payer (Square)" : "Payer (PayPal)";
     const box = el("section", { class: "payer" }, el("h4", { text: head }));
-    const show = () => box.replaceChildren(el("h4", { text: head }),
+    const show = () => box.replaceChildren(...[el("h4", { text: head }),
       has ? el("dl", {},
         el("div", {}, el("dt", { text: "Name" }), el("dd", { text: p.name || "—" })),
-        et ? null : el("div", {}, el("dt", { text: "PayPal email" }), el("dd", {}, p.email ? el("a", { href: `mailto:${p.email}` }, p.email) : "—")),
+        et ? null : el("div", {}, el("dt", { text: o.payment === "square" ? "Email" : "PayPal email" }), el("dd", {}, p.email ? el("a", { href: `mailto:${p.email}` }, p.email) : "—")),
         p.card ? el("div", {}, el("dt", { text: "Card" }), el("dd", { text: p.card })) : null,
         el("div", {}, el("dt", { text: et ? "Reference" : o.payment === "square" ? "Square payment ID" : "Transaction ID" }), el("dd", {}, p.captureId ? el("code", { text: p.captureId }) : "—", p.captureId ? el("button", { type: "button", class: "link", onclick: () => copyText(p.captureId, "Transaction ID copied") }, "Copy") : null)))
         : el("p", { class: "muted", text: "Not recorded." }),
-      o.payment !== "paypal" && o.payment !== "square" ? el("button", { type: "button", class: "link", onclick: () => box.replaceChildren(el("h4", { text: head }), payerFields(o, "Save payer", (payer) => setOrder(o, { payer }, "Payer saved"))) }, has ? "Edit" : et ? "Add sender" : "Add from PayPal") : null);
+      o.payment !== "paypal" && o.payment !== "square" ? el("button", { type: "button", class: "link", onclick: () => box.replaceChildren(el("h4", { text: head }), payerFields(o, "Save payer", (payer) => setOrder(o, { payer }, "Payer saved"))) }, has ? "Edit" : et ? "Add sender" : "Add from PayPal") : null].filter(Boolean));
     show();
     return box;
   }
