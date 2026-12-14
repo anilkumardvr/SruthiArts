@@ -299,31 +299,136 @@ function PayMeView({ onDone, payWith = "paypalme", compact = false }: { onDone: 
   );
 }
 
-// Square: the server holds the pieces and returns Square's secure payment page; the buyer comes back to the shop
-// afterwards and the order is confirmed only once Square says it's paid.
+// Square, right on the checkout page: Square's own secure frames collect the card (or run Apple Pay / Google Pay)
+// and hand back a one-time token; the server prices the cart and charges exactly that. Card numbers never touch
+// this site. If Square's form can't load, the buyer can still pay on Square's hosted page instead.
 const SQUARE_PENDING = "sruthiarts.square";
-function SquareView({ compact = false }: { compact?: boolean }) {
+type SqTokenResult = { status: string; token?: string; errors?: { message: string }[] };
+type SqMethod = { attach: (sel: string) => Promise<void>; tokenize: (v?: unknown) => Promise<SqTokenResult>; destroy?: () => Promise<void> };
+type SqPayments = {
+  card: (opts?: unknown) => Promise<SqMethod>;
+  paymentRequest: (req: unknown) => unknown;
+  googlePay: (req: unknown) => Promise<SqMethod>;
+  applePay: (req: unknown) => Promise<SqMethod>;
+};
+declare global { interface Window { Square?: { payments: (appId: string, locationId: string) => SqPayments } } }
+type SqConfig = { ready: boolean; appId?: string; locationId?: string; env?: "sandbox" | "production" };
+
+let sqScript: Promise<void> | null = null;
+function loadSquare(env: "sandbox" | "production") {
+  if (window.Square) return Promise.resolve();
+  if (!sqScript) {
+    sqScript = new Promise((ok, fail) => {
+      const s = document.createElement("script");
+      s.src = env === "production" ? "https://web.squarecdn.com/v1/square.js" : "https://sandbox.web.squarecdn.com/v1/square.js";
+      s.onload = () => ok();
+      s.onerror = () => { sqScript = null; fail(new Error("Square didn't load")); };
+      document.head.append(s);
+    });
+  }
+  return sqScript;
+}
+
+function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d: Done) => void }) {
   const { shop, money, subtotal, buyer, lines, currency } = useStore();
   const a = shop.artist;
-  const [busy, setBusy] = React.useState(false);
-  const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
   const total = subtotal + feeFor(a, buyer);
-  const pay = async () => {
-    setBusy(true); setMsg({ text: "Opening secure checkout…" });
+  const [state, setState] = React.useState<"loading" | "ready" | "busy" | "failed">("loading");
+  const [wallets, setWallets] = React.useState<{ apple: boolean; google: boolean }>({ apple: false, google: false });
+  const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
+  const [sandbox, setSandbox] = React.useState(false);
+  const methods = React.useRef<{ card?: SqMethod; apple?: SqMethod; google?: SqMethod }>({});
+  const latest = React.useRef({ lines, buyer, total });
+  latest.current = { lines, buyer, total };
+
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const cfg = (await (await fetch(api(a, "/api/square/config"))).json()) as SqConfig;
+        if (!cfg.ready || !cfg.appId || !cfg.locationId) throw new Error("not ready");
+        setSandbox(cfg.env !== "production");
+        await loadSquare(cfg.env || "sandbox");
+        if (!alive || !window.Square) return;
+        const payments = window.Square.payments(cfg.appId, cfg.locationId);
+        const card = await payments.card({ style: { ".input-container": { borderRadius: "14px" }, ".input-container.is-focus": { borderColor: "#a8325e" } } });
+        if (!alive) return;
+        await card.attach("#sq-card");
+        methods.current.card = card;
+        setState("ready");
+        // Wallets: only shown when the device and browser support them.
+        const req = () => payments.paymentRequest({ countryCode: "CA", currencyCode: currency, total: { amount: latest.current.total.toFixed(2), label: "SruthiArts" } });
+        try { const g = await payments.googlePay(req()); if (alive) { await g.attach("#sq-gpay"); methods.current.google = g; setWallets((w) => ({ ...w, google: true })); } } catch { /* not available here */ }
+        try { const ap = await payments.applePay(req()); if (alive) { methods.current.apple = ap; setWallets((w) => ({ ...w, apple: true })); } } catch { /* not available here */ }
+      } catch {
+        if (alive) setState("failed");
+      }
+    })();
+    return () => { alive = false; Object.values(methods.current).forEach((m) => m?.destroy?.().catch?.(() => {})); methods.current = {}; };
+  }, []);
+
+  const pay = async (kind: "card" | "apple_pay" | "google_pay") => {
+    const m = kind === "card" ? methods.current.card : kind === "apple_pay" ? methods.current.apple : methods.current.google;
+    if (!m || state === "busy") return;
+    setMsg(null); setState("busy");
+    try {
+      const { lines, buyer, total } = latest.current;
+      const [givenName, ...rest] = buyer.name.trim().split(/\s+/);
+      const verificationDetails = {
+        amount: total.toFixed(2), currencyCode: currency, intent: "CHARGE", customerInitiated: true, sellerKeyedIn: false,
+        billingContact: { givenName, familyName: rest.join(" "), email: buyer.email.trim(), ...(buyer.method === "ship" ? { countryCode: buyer.country, city: buyer.city.trim(), addressLines: [buyer.line1.trim(), buyer.line2.trim()].filter(Boolean), postalCode: buyer.postal.trim(), state: buyer.region } : { countryCode: "CA" }) },
+      };
+      const t = await (kind === "card" ? m.tokenize(verificationDetails) : m.tokenize());
+      if (t.status !== "OK" || !t.token) {
+        setState("ready");
+        if (t.status !== "Cancel") setMsg({ text: t.errors?.[0]?.message || "Please check your card details.", error: true });
+        return;
+      }
+      setMsg({ text: "Taking payment…" });
+      const r = await postJson<OrderResult>(api(a, "/api/square/pay"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), sourceId: t.token, method: kind });
+      onDone({ kind: "paid", r });
+    } catch (e) {
+      setState("ready"); setMsg({ text: (e as Error).message, error: true });
+    }
+  };
+
+  // Fallback: Square's hosted page (also used if the form can't load).
+  const hosted = async () => {
+    setState("busy"); setMsg({ text: "Opening Square's secure page…" });
     try {
       const r = await postJson<{ url: string; number: string; token: string }>(api(a, "/api/square/checkout"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer) });
       try { sessionStorage.setItem(SQUARE_PENDING, JSON.stringify({ n: r.number, t: r.token })); } catch { /* private mode */ }
       window.location.assign(r.url);
-    } catch (e) {
-      setBusy(false); setMsg({ text: (e as Error).message, error: true });
-    }
+    } catch (e) { setState("failed"); setMsg({ text: (e as Error).message, error: true }); }
   };
+
   return (
     <div className="space-y-4">
       {!compact && <><Recap /><Totals withFee /></>}
-      <p className="text-muted-foreground text-sm">You'll pay on Square's secure page with a debit or credit card, Apple Pay or Google Pay, then come straight back here. Your card details never touch this site.</p>
-      <Button size="lg" className="w-full" disabled={busy} onClick={pay}>{busy ? <LoaderCircle className="animate-spin" /> : <CreditCard />} Pay {money(total)} {currency} securely</Button>
+      {sandbox && <TestBanner>Test mode (Square sandbox): use test card 4111 1111 1111 1111, any future date, CVV 111. No real money moves.</TestBanner>}
+      {state === "failed" ? (
+        <>
+          <p className="text-muted-foreground text-sm">The card form couldn't load here. You can pay on Square's secure page instead.</p>
+          <Button size="lg" className="w-full" onClick={hosted}><CreditCard /> Pay {money(total)} {currency} on Square</Button>
+        </>
+      ) : (
+        <>
+          <div className={cn("grid gap-2.5", state === "busy" && "pointer-events-none opacity-60")}>
+            {wallets.apple && (
+              <button type="button" onClick={() => pay("apple_pay")} aria-label="Pay with Apple Pay" className="h-12 w-full rounded-full bg-black text-[17px] font-medium text-white"> Pay</button>
+            )}
+            <div id="sq-gpay" className={cn(!wallets.google && "hidden")} onClick={() => pay("google_pay")} />
+            {(wallets.apple || wallets.google) && <div className="text-muted-foreground flex items-center gap-3 text-xs"><Separator className="flex-1" />or pay with card<Separator className="flex-1" /></div>}
+            {state === "loading" && <span className="bg-muted h-[90px] animate-pulse rounded-2xl" />}
+            <div id="sq-card" className={cn(state === "loading" && "hidden")} />
+          </div>
+          <Button size="lg" className="w-full" disabled={state !== "ready"} onClick={() => pay("card")}>
+            {state === "busy" ? <LoaderCircle className="animate-spin" /> : <CreditCard />} Pay {money(total)} {currency}
+          </Button>
+        </>
+      )}
       <Status msg={msg} />
+      <p className={fine}>Payments are processed securely by Square. Your card details never touch this site.</p>
     </div>
   );
 }
@@ -340,12 +445,12 @@ function PayStep({ onDone }: { onDone: (d: Done) => void }) {
   if (!methods.includes("square")) methods.push("paypal");
   const [choice, setChoice] = React.useState<Method>(methods[0]);
   const view = (m: Method, compact = false) =>
-    m === "square" ? <SquareView key="sq" compact={compact} />
+    m === "square" ? <SquareView key="sq" compact={compact} onDone={onDone} />
       : m === "etransfer" ? <PayMeView key="et" onDone={onDone} payWith="etransfer" compact={compact} />
         : payMode(a) === "paypal" ? <PayPalView key="pp" onDone={onDone} compact={compact} /> : <PayMeView key="pm" onDone={onDone} compact={compact} />;
   if (methods.length === 1) return view(methods[0]);
   const info: Record<Method, [string, string, React.ReactNode]> = {
-    square: ["Card, Apple Pay or Google Pay", "Pay now on Square's secure page.", <CreditCard className="size-4" />],
+    square: ["Card, Apple Pay or Google Pay", "Pay now. Confirmed instantly.", <CreditCard className="size-4" />],
     etransfer: ["Interac e-Transfer", "From your Canadian bank's app. No fees.", <Landmark className="size-4" />],
     paypal: ["PayPal or card", payMode(a) === "paypal" ? "PayPal balance, debit or credit card." : "On Sruthi's PayPal page: PayPal balance or a card.", <PayPalIcon className="size-4" />],
   };

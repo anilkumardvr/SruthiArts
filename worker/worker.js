@@ -7,6 +7,9 @@
 //                                    return how to pay (PayPal.me link, or the e-Transfer email; Canada only).
 //   POST /api/square/checkout        Square (cards, Apple Pay, Google Pay; Canada and US): price the cart, hold the
 //                                    pieces for 1 hour, and return a Square payment page for the exact total.
+//   GET  /api/square/config          Public IDs for Square's payment form on the checkout page (app ID, location, env).
+//   POST /api/square/pay             Pay on the checkout page: Square's form gives a one-time token for the card,
+//                                    Apple Pay or Google Pay; the server prices the cart and charges exactly that.
 //   GET  /api/square/confirm?n=&t=   After Square sends the buyer back: check with Square that it's paid, then confirm.
 //   POST /api/square/webhook         Square's signed payment notice (confirms orders even if the buyer closes the tab).
 //   POST /api/orders/:id/capture     Take the payment, lower each item's quantity in the repo (Sold at 0),
@@ -683,6 +686,85 @@ async function squareWebhook(env, request, ctx) {
   }
   return json({ ok: true });
 }
+// ---------- Square payments on the checkout page (Web Payments SDK) ----------
+// The card fields and wallet buttons run inside Square's own secure frames on the shop page; the browser only ever
+// sends us a one-time token. The server prices the cart, holds the pieces, then asks Square to charge exactly that
+// total. Nothing is confirmed unless Square answers COMPLETED for that amount and currency.
+function squareConfig(env) {
+  if (!squareReady(env) || !env.SQUARE_APP_ID) return json({ ready: false });
+  return json({ ready: true, appId: env.SQUARE_APP_ID, locationId: env.SQUARE_LOCATION_ID, env: env.SQUARE_ENV === "production" ? "production" : "sandbox" }, 200, { "cache-control": "public, max-age=300" });
+}
+const SQUARE_DECLINES = {
+  CARD_DECLINED: "Your card was declined. Please try another card or payment method.",
+  GENERIC_DECLINE: "Your card was declined. Please try another card or payment method.",
+  INSUFFICIENT_FUNDS: "Your card was declined for insufficient funds. Please try another card.",
+  CVV_FAILURE: "The security code (CVV) didn't match. Please check it and try again.",
+  ADDRESS_VERIFICATION_FAILURE: "The postal code didn't match your card. Please check it and try again.",
+  INVALID_EXPIRATION: "The expiry date isn't valid. Please check it and try again.",
+  INVALID_CARD: "That card number isn't valid. Please check it and try again.",
+  CARD_EXPIRED: "That card has expired. Please use another card.",
+  VERIFY_CVV_FAILURE: "The security code (CVV) didn't match. Please check it and try again.",
+  VERIFY_AVS_FAILURE: "The postal code didn't match your card. Please check it and try again.",
+  CARD_DECLINED_VERIFICATION_REQUIRED: "Your bank needs to verify this payment. Please try again and complete the check.",
+  TRANSACTION_LIMIT: "This amount is over your card's limit. Please try another card.",
+};
+async function squarePay(env, request, ctx) {
+  if (!squareReady(env)) throw new HttpError(503, "Card payments aren't set up yet. Please choose another way to pay.", "no_square");
+  const body = await request.json().catch(() => ({}));
+  if (!Array.isArray(body.items)) throw new HttpError(400, "Your cart is empty.", "empty");
+  const sourceId = String(body.sourceId || "");
+  if (!/^[A-Za-z0-9:_\-]{10,300}$/.test(sourceId)) throw new HttpError(400, "Your payment details didn't come through. Please try again.", "bad_source");
+  const method = ["card", "apple_pay", "google_pay"].includes(body.method) ? body.method : "card";
+  const { lines, delivery, subtotal, shipping, total, currency, settings } = await prepareCart(env, body);
+  if (!squareOf(settings).enabled) throw new HttpError(400, "Card payments aren't switched on. Please choose another way to pay.", "no_square");
+  if (!squareAllowed(delivery)) throw new HttpError(400, "Card payments here are for Canada and the US. Please choose another way to pay.", "square_country");
+  if (currency !== "CAD" && currency !== "USD") throw new HttpError(400, "Card payments need the shop currency to be CAD.", "square_currency");
+
+  const now = Date.now();
+  const number = orderNumber();
+  const stock = [];
+  for (const l of lines) {
+    const r = await decrementStock(env, l.id, l.qty, number, "Card").catch((e) => ({ ok: false, error: e.message }));
+    if (r.title) l.title = r.title;
+    stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
+  }
+  const putBack = async () => { for (const l of lines) await restock(env, l.id, l.qty, number).catch(() => {}); };
+  const test = env.SQUARE_ENV !== "production";
+  const res = await square(env, "POST", "/v2/payments", {
+    source_id: sourceId,
+    idempotency_key: number,
+    amount_money: { amount: cents(total), currency },
+    location_id: env.SQUARE_LOCATION_ID,
+    reference_id: number,
+    note: `${test ? "TEST " : ""}SruthiArts order ${number}: ${lines.map((l) => `${l.title} x${l.qty}`).join(", ")}`.slice(0, 500),
+    buyer_email_address: delivery.email,
+    autocomplete: true,
+  });
+  const pay = res.ok && res.data.payment;
+  if (!pay || pay.status !== "COMPLETED" || !pay.amount_money || pay.amount_money.amount !== cents(total) || pay.amount_money.currency !== currency) {
+    await putBack();
+    const code = res.data && res.data.errors && res.data.errors[0] && res.data.errors[0].code;
+    if (pay && pay.status === "COMPLETED") securityLog("square_pay_amount_mismatch", request, { number, expected: cents(total), got: pay.amount_money });
+    else console.log("square pay failed", res.status, code || (pay && pay.status) || "");
+    throw new HttpError(402, SQUARE_DECLINES[code] || "The payment didn't go through. You have not been charged. Please try again or use another card.", code ? code.toLowerCase() : "square_failed");
+  }
+  const card = pay.card_details && pay.card_details.card;
+  const wallet = pay.wallet_details && pay.wallet_details.brand;
+  const order = {
+    number, orderId: number, payment: "square", method, items: lines, subtotal, shipping, amount: money(pay.amount_money.amount / 100), currency, delivery,
+    addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock, stockTaken: stock.every((x) => x.left !== null),
+    status: "new", tracking: "", createdAt: iso(now), paidAt: iso(Date.now()), captureId: pay.id,
+    payer: { name: delivery.name, email: pay.buyer_email_address || delivery.email, captureId: pay.id, card: card ? `${method === "apple_pay" ? "Apple Pay · " : method === "google_pay" ? "Google Pay · " : ""}${card.card_brand || "Card"} ••${card.last_4 || ""}` : wallet || method },
+    ...(test ? { test: true, adminNote: "TEST ORDER (Square sandbox) — not real money. Don't ship; cancel it to put the piece back." } : {}),
+  };
+  const key = orderKey(now, number);
+  await env.ORDERS.put(key, JSON.stringify(order));
+  await env.ORDERS.put(`ordnum:${number}`, key);
+  ctx.waitUntil(emailQuietly(env, key, order, "paid"));
+  ctx.waitUntil(notifyWhatsApp(env, order).catch((e) => console.log("whatsapp failed", e.message)));
+  return json({ ok: true, paid: true, number, total: Number(order.amount), currency, method: delivery.method, payment: "square", items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), stock, emailed: Boolean(env.RESEND_API_KEY) });
+}
+
 // Hold lapsed: delete the payment page so it can't be paid any more.
 async function squareRelease(env, o) {
   if (o.square && o.square.linkId && env.SQUARE_ACCESS_TOKEN) await square(env, "DELETE", `/v2/online-checkout/payment-links/${encodeURIComponent(o.square.linkId)}`).catch(() => {});
@@ -1547,6 +1629,12 @@ export default {
         fromShop();
         await limit(env, request, "create", LIMITS.create);
         res = await squareCheckout(env, request, ctx);
+      } else if (url.pathname === "/api/square/config" && request.method === "GET") {
+        res = squareConfig(env);
+      } else if (url.pathname === "/api/square/pay" && request.method === "POST") {
+        fromShop();
+        await limit(env, request, "capture", LIMITS.capture);
+        res = await squarePay(env, request, ctx);
       } else if (url.pathname === "/api/square/confirm" && request.method === "GET") {
         await limit(env, request, "pay", LIMITS.pay);
         res = await squareConfirm(env, request, ctx);
