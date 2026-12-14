@@ -39,5 +39,9 @@
       "id": "stickers",
       "label": "Stickers"
     }
-  ]
+  ],
+  "etransfer": {
+    "enabled": true,
+    "email": "sruthiarts444@gmail.com"
+  }
 }
