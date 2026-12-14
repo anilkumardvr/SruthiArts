@@ -66,7 +66,7 @@ jobs:
         working-directory: storefront
       - name: Check the site bundle has the admin, images and shop data
         run: |
-          for f in index.html admin/index.html admin/admin.js data/shop.json favicon.svg 404.html; do
+          for f in index.html admin/index.html admin/admin.js data/shop.json favicon.svg 404.html .well-known/apple-developer-merchantid-domain-association; do
             test -f "storefront/dist/$f" || { echo "::error::storefront/dist/$f is missing"; exit 1; }
           done
           test -d storefront/dist/images/paintings || { echo "::error::storefront/dist/images/paintings is missing"; exit 1; }
@@ -74,5 +74,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: storefront/dist
+          # Keep .well-known/ (Apple Pay domain verification for Square).
+          include-hidden-files: true
       - id: deployment
         uses: actions/deploy-pages@v4
