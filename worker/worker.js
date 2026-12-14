@@ -583,7 +583,7 @@ async function squareCheckout(env, request, ctx) {
     order: { location_id: env.SQUARE_LOCATION_ID, reference_id: number, line_items: lineItems },
     checkout_options: { redirect_url: back, ask_for_shipping_address: false, accepted_payment_methods: { apple_pay: true, google_pay: true }, ...(validEmail(settings.email) ? { merchant_support_email: settings.email } : {}) },
     pre_populated_data: { buyer_email: delivery.email },
-    payment_note: `SruthiArts order ${number}`,
+    payment_note: `${env.SQUARE_ENV === "production" ? "" : "TEST "}SruthiArts order ${number}`,
   });
   const link = res.ok && res.data.payment_link;
   if (!link || !link.url || !link.order_id) {
@@ -596,6 +596,8 @@ async function squareCheckout(env, request, ctx) {
     addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock,
     stockTaken: stock.every((x) => x.left !== null), status: "awaiting", tracking: "", createdAt: iso(now), payBy: iso(now + SQUARE_HOLD_MS),
     payToken, square: { linkId: link.id, orderId: link.order_id, url: link.url },
+    // Sandbox payments use Square's test cards: never real money, never to be shipped.
+    ...(env.SQUARE_ENV === "production" ? {} : { test: true, adminNote: "TEST ORDER (Square sandbox) — not real money. Don't ship; cancel it to put the piece back." }),
   };
   const key = orderKey(now, number);
   await env.ORDERS.put(key, JSON.stringify(order));
@@ -697,7 +699,7 @@ async function notifyWhatsApp(env, o) {
     : o.stock.filter((s) => s.left === 0).length ? `Now sold out: ${o.stock.filter((s) => s.left === 0).map((s) => (o.items.find((l) => l.id === s.id) || {}).title || s.id).join(", ")}` : "Stock updated.";
   if (env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY) {
     const text = [
-      `New order ${o.number}: ${what}`,
+      `${o.test ? "TEST (sandbox, not real money) — " : ""}New order ${o.number}: ${what}`,
       o.status === "awaiting"
         ? `To pay by ${o.payment === "etransfer" ? "Interac e-Transfer" : "PayPal.me"}: ${o.amount} ${o.currency}${o.shipping ? ` (incl. ${o.shipping} delivery)` : ""} — check ${o.payment === "etransfer" ? "the bank" : "PayPal"}, then mark Paid in the studio`
         : `Paid: ${o.amount} ${o.currency}${o.shipping ? ` (incl. ${o.shipping} delivery)` : ""}`,

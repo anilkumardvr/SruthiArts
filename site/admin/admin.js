@@ -788,6 +788,8 @@
         o.subtotal !== undefined ? el("div", {}, el("dt", { text: "Items" }), el("dd", { text: orderMoney(o.subtotal, o.currency) })) : null,
         o.shipping ? el("div", {}, el("dt", { text: "Delivery" }), el("dd", { text: orderMoney(o.shipping, o.currency) })) : null,
         el("div", { class: "paid" }, el("dt", { text: isAwaiting(o) ? "To pay" : o.status === "cancelled" && o.payment === "paypalme" ? "Total" : "Paid" }), el("dd", { text: orderMoney(o.amount, o.currency) }))),
+      o.test ? el("p", { class: "warn", text: "TEST ORDER (Square sandbox): no real money was paid. Don't ship it — cancel it to put the piece back on sale." }) : null,
+      o.adminNote && !o.test ? el("p", { class: "warn", text: o.adminNote }) : null,
       (o.stock || []).some((s) => s.left === null) || o.stockError ? el("p", { class: "warn", text: "Stock wasn't updated automatically for this order. Adjust it on the post." }) : null,
       isAwaiting(o) ? (() => {
         const box = el("div", { class: "await-box" });
@@ -1110,7 +1112,7 @@
       }
       if (clean.paypalClientId && !/^[A-Za-z0-9_-]{40,}$/.test(clean.paypalClientId)) return toast("PayPal client ID is the long code from developer.paypal.com → Apps & Credentials, not a username. Leave it empty until checkout is set up.", "err");
       clean.checkoutMode = clean.checkoutMode === "paypal" ? "paypal" : "paypalme";
-      if (clean.square) clean.square = { enabled: Boolean(clean.square.enabled) };
+      if (clean.square) clean.square = { enabled: Boolean(clean.square.enabled), ...(clean.square.testOnly ? { testOnly: true } : {}) };
       if (clean.etransfer) {
         clean.etransfer = { enabled: Boolean(clean.etransfer.enabled), email: String(clean.etransfer.email || "").trim().toLowerCase() };
         if (clean.etransfer.enabled && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean.etransfer.email)) return toast("Add the email your bank receives Interac e-Transfers on, or switch e-Transfer off.", "err");
