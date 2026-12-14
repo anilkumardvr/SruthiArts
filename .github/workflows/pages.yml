@@ -71,10 +71,15 @@ jobs:
           done
           test -d storefront/dist/images/paintings || { echo "::error::storefront/dist/images/paintings is missing"; exit 1; }
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      # Same package actions/upload-pages-artifact makes, but keeping .well-known/ (Apple Pay domain verification
+      # for Square) — that action drops every dot-folder.
+      - name: Package the site for GitHub Pages
+        run: tar --dereference --hard-dereference --directory storefront/dist -cvf "$RUNNER_TEMP/artifact.tar" --exclude=.git --exclude=.github .
+      - uses: actions/upload-artifact@v4
         with:
-          path: storefront/dist
-          # Keep .well-known/ (Apple Pay domain verification for Square).
-          include-hidden-files: true
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
       - id: deployment
         uses: actions/deploy-pages@v4
