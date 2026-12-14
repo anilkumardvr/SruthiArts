@@ -304,7 +304,7 @@ function PayMeView({ onDone, payWith = "paypalme", compact = false }: { onDone: 
 // this site. If Square's form can't load, the buyer can still pay on Square's hosted page instead.
 const SQUARE_PENDING = "sruthiarts.square";
 type SqTokenResult = { status: string; token?: string; errors?: { message: string }[] };
-type SqMethod = { attach: (sel: string) => Promise<void>; tokenize: (v?: unknown) => Promise<SqTokenResult>; destroy?: () => Promise<void> };
+type SqMethod = { attach: (sel: string, opts?: unknown) => Promise<void>; tokenize: (v?: unknown) => Promise<SqTokenResult>; destroy?: () => Promise<void> };
 type SqPayments = {
   card: (opts?: unknown) => Promise<SqMethod>;
   paymentRequest: (req: unknown) => unknown;
@@ -358,8 +358,8 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
         setState("ready");
         // Wallets: only shown when the device and browser support them.
         const req = () => payments.paymentRequest({ countryCode: "CA", currencyCode: currency, total: { amount: latest.current.total.toFixed(2), label: "SruthiArts" } });
-        try { const g = await payments.googlePay(req()); if (alive) { await g.attach("#sq-gpay"); methods.current.google = g; setWallets((w) => ({ ...w, google: true })); } } catch { /* not available here */ }
-        try { const ap = await payments.applePay(req()); if (alive) { methods.current.apple = ap; setWallets((w) => ({ ...w, apple: true })); } } catch { /* not available here */ }
+        try { const g = await payments.googlePay(req()); if (alive) { await g.attach("#sq-gpay", { buttonColor: "black", buttonSizeMode: "fill", buttonType: "long" } as never); methods.current.google = g; setWallets((w) => ({ ...w, google: true })); } } catch (e) { console.info("Google Pay not offered:", (e as Error).message); }
+        try { const ap = await payments.applePay(req()); if (alive) { methods.current.apple = ap; setWallets((w) => ({ ...w, apple: true })); } } catch (e) { console.info("Apple Pay not offered:", (e as Error).message); }
       } catch {
         if (alive) setState("failed");
       }
@@ -417,7 +417,8 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
             {wallets.apple && (
               <button type="button" onClick={() => pay("apple_pay")} aria-label="Pay with Apple Pay" className="h-12 w-full rounded-full bg-black text-[17px] font-medium text-white"> Pay</button>
             )}
-            <div id="sq-gpay" className={cn(!wallets.google && "hidden")} onClick={() => pay("google_pay")} />
+            {/* Kept in the layout (not display:none) so Square can draw the Google Pay button into it. */}
+            <div id="sq-gpay" className="min-h-0" onClick={() => wallets.google && pay("google_pay")} />
             {(wallets.apple || wallets.google) && <div className="text-muted-foreground flex items-center gap-3 text-xs"><Separator className="flex-1" />or pay with card<Separator className="flex-1" /></div>}
             {state === "loading" && <span className="bg-muted h-[90px] animate-pulse rounded-2xl" />}
             <div id="sq-card" className={cn(state === "loading" && "hidden")} />
