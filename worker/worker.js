@@ -441,8 +441,8 @@ async function placeRequest(env, request, ctx) {
   await env.ORDERS.put(key, JSON.stringify(order));
   await env.ORDERS.put(`ordnum:${number}`, key);
   ctx.waitUntil(notifyWhatsApp(env, order).catch((e) => console.log("whatsapp failed", e.message)));
-  ctx.waitUntil(emailQuietly(env, key, order, "placed"));
-  return json({ ok: true, number, total: Number(total), currency, payment: payWith, payUrl, ...(payTo ? { payTo } : {}), items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), method: delivery.method, stock, emailed: Boolean(env.RESEND_API_KEY) });
+  // No email yet: the buyer's first email is the payment confirmation, sent once the money has arrived.
+  return json({ ok: true, number, total: Number(total), currency, payment: payWith, payUrl, ...(payTo ? { payTo } : {}), items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), method: delivery.method, stock, emailed: false });
 }
 
 // Short, readable order number, e.g. SA-K3F9QZ2B (time-based plus two random characters so it never repeats).
@@ -781,9 +781,9 @@ function orderEmail(o, kind, canReply = false) {
       "If the payment doesn't arrive within 48 hours, the order is cancelled and the pieces go back on sale.",
       ref, sign,
     ]],
-    paid: [`Order ${o.number} confirmed — thank you!`, [
+    paid: [`Payment successful — your order number is ${o.number}`, [
       hi,
-      `Your payment of ${total} has arrived and your order is confirmed.${o.payment === "paypal" ? " PayPal sends its own receipt as well." : ""}`,
+      `Your payment of ${total} was successful and your order is confirmed. Your order number is ${o.number}.${o.payment === "paypal" ? " PayPal sends its own receipt as well." : ""}`,
       itemsText(o), totalsText(o), whereText(o),
       pickup ? "I'll message you soon to arrange the pickup." : "I'll pack it with care and email you again as soon as it ships.",
       ref, sign,

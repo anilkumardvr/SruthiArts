@@ -453,17 +453,27 @@ function DoneView({ done }: { done: Done }) {
   const pickup = (r.method || buyer.method) === "pickup";
   return (
     <div className="flex flex-col items-center gap-3 py-4 text-center">
-      <div className="bg-success/12 text-success grid size-16 place-items-center rounded-full">
-        <svg className="tick size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-      </div>
-      <h3 className="font-display text-2xl">{first ? `Thank you, ${first}!` : "Thank you!"}</h3>
-      <p>Order <b>{r.number || ""}</b>{kind === "saved" ? " is saved and your pieces are reserved." : ""}</p>
+      {kind === "paid" ? (
+        <>
+          <div className="bg-success/12 text-success grid size-16 place-items-center rounded-full">
+            <svg className="tick size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          </div>
+          <h3 className="font-display text-2xl">Payment successful{first ? `, ${first}` : ""}</h3>
+          <p>Your order number is <b>{r.number || ""}</b>.</p>
+        </>
+      ) : (
+        <>
+          <h3 className="font-display text-2xl">Your order isn't paid yet</h3>
+          <p className="text-muted-foreground text-sm">The pieces are held for you for 48 hours. As soon as your payment arrives, your order is confirmed and we email you a payment confirmation with your order number.</p>
+          <p>Payment reference: <b>{r.number || ""}</b></p>
+        </>
+      )}
       <ul className="text-muted-foreground text-sm">{(r.items || []).map((i, k) => <li key={k}>{i.title} × {i.qty}</li>)}</ul>
       {kind === "saved" && r.payment === "etransfer" ? (
         <EtransferSteps r={r} />
       ) : kind === "saved" ? (
         <>
-          <p className="bg-secondary text-secondary-foreground rounded-2xl px-4 py-3 text-sm">One last step: pay the total on PayPal. Please write your order number in the PayPal note so Sruthi can match your payment.</p>
+          <p className="bg-secondary text-secondary-foreground rounded-2xl px-4 py-3 text-sm">Pay the total on PayPal, and write your payment reference in the PayPal note so Sruthi can match your payment.</p>
           <Button asChild size="lg" variant="paypal" className="w-full"><a href={r.payUrl} target="_blank" rel="noopener"><PayPalIcon /> Pay {money(Number(r.total))} {r.currency || ""} on PayPal</a></Button>
           <Button variant="link" size="sm" onClick={async () => { try { await navigator.clipboard.writeText(r.number || ""); setCopied(true); } catch { /* clipboard blocked */ } }}>
             {copied ? <><Check /> Order number copied</> : `Copy order number ${r.number}`}
@@ -500,10 +510,10 @@ export function CartPanel() {
     clearCart();
     setDone(d);
     setCartStep("done");
-    petals();
+    if (d.kind === "paid") petals();
   };
 
-  const title = cartStep === "done" && done?.kind === "saved" ? "Almost done" : TITLES[cartStep];
+  const title = cartStep === "done" && done?.kind === "saved" ? "Complete your payment" : cartStep === "done" ? "Payment successful" : TITLES[cartStep];
   const body = (
     <>
       <div className="flex items-center gap-2 px-5 pt-4 pb-3">
