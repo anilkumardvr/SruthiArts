@@ -42,6 +42,7 @@ type Store = {
   cartStep: CartStep;
   cartNotes: string[];
   openCart: (step?: CartStep) => void;
+  showCart: (step: CartStep) => void; // open at a step without re-checking stock (returning from Square)
   closeCart: () => void;
   setCartStep: (s: CartStep) => void;
   buyer: Buyer;
@@ -191,6 +192,8 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
     });
   }, [cartEnabled, refreshStock, reconcile, setCart]);
 
+  const showCart = React.useCallback((step: CartStep) => { setCartStep(step); setCartOpen(true); }, []);
+
   // Show the new stock straight away; the site itself refreshes about a minute later.
   const applyStock = React.useCallback((stock?: { id: string; left: number }[]) => {
     if (!stock || !stock.length) return;
@@ -204,7 +207,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
     shop, money, currency, cartEnabled, setPaintings,
     current, openPiece, closePiece,
     lines, count, subtotal, inCart, addToCart, setQty, removeLine, clearCart, bump,
-    cartOpen, cartStep, cartNotes, openCart, closeCart, setCartStep,
+    cartOpen, cartStep, cartNotes, openCart, showCart, closeCart, setCartStep,
     buyer, setBuyer, savedBuyer, remember, setRemember, rememberBuyer, forgetSavedBuyer, applyStock,
   };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

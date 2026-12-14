@@ -26,6 +26,11 @@ GITHUB_BRANCH = "main"
 PAYPAL_ENV = "sandbox"          # switch to "live" after a successful test purchase
 SHOP_URL = "https://www.sruthiarts.com"   # links in auction emails (winner pay page, "bid again")
 RESEND_FROM = "Sruthi Arts <hello@sruthiarts.com>"   # sender for order and auction emails; any address on the domain verified in Resend
+# Square card checkout (Canada and US). Switch to "production" once Square has approved the account and the
+# production access token is in place. SQUARE_LOCATION_ID comes from Square Developer → your app → Locations.
+SQUARE_ENV = "sandbox"
+SQUARE_WEBHOOK_URL = "https://sruthiarts-checkout.anilkumardvr.workers.dev/api/square/webhook"
+# SQUARE_LOCATION_ID = ""     # set here or in the dashboard (not secret)
 # PAYPAL_CLIENT_ID = ""         # public; set here or in the dashboard
 # GITHUB_OAUTH_CLIENT_ID = ""   # public; optional one-click admin login
 
@@ -52,6 +57,7 @@ new_sqlite_classes = ["Auction"]
 crons = ["0 * * * *"]
 
 # Secrets are never stored in this file. Set them with `npx wrangler secret put NAME` or in the dashboard:
+#   SQUARE_ACCESS_TOKEN, SQUARE_WEBHOOK_SIGNATURE_KEY,
 #   GITHUB_TOKEN, PAYPAL_CLIENT_SECRET, GITHUB_OAUTH_CLIENT_SECRET, RESEND_API_KEY, BIDDER_SECRET,
 #   CALLMEBOT_PHONE + CALLMEBOT_APIKEY  (or WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TO)
 

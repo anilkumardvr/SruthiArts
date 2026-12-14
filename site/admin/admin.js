@@ -741,15 +741,16 @@
     const p = o.payer || {};
     const has = p.name || p.email || p.captureId;
     const et = o.payment === "etransfer";
-    const head = et ? "Payer (e-Transfer)" : "Payer (PayPal)";
+    const head = et ? "Payer (e-Transfer)" : o.payment === "square" ? "Payer (Square)" : "Payer (PayPal)";
     const box = el("section", { class: "payer" }, el("h4", { text: head }));
     const show = () => box.replaceChildren(el("h4", { text: head }),
       has ? el("dl", {},
         el("div", {}, el("dt", { text: "Name" }), el("dd", { text: p.name || "—" })),
         et ? null : el("div", {}, el("dt", { text: "PayPal email" }), el("dd", {}, p.email ? el("a", { href: `mailto:${p.email}` }, p.email) : "—")),
-        el("div", {}, el("dt", { text: et ? "Reference" : "Transaction ID" }), el("dd", {}, p.captureId ? el("code", { text: p.captureId }) : "—", p.captureId ? el("button", { type: "button", class: "link", onclick: () => copyText(p.captureId, "Transaction ID copied") }, "Copy") : null)))
+        p.card ? el("div", {}, el("dt", { text: "Card" }), el("dd", { text: p.card })) : null,
+        el("div", {}, el("dt", { text: et ? "Reference" : o.payment === "square" ? "Square payment ID" : "Transaction ID" }), el("dd", {}, p.captureId ? el("code", { text: p.captureId }) : "—", p.captureId ? el("button", { type: "button", class: "link", onclick: () => copyText(p.captureId, "Transaction ID copied") }, "Copy") : null)))
         : el("p", { class: "muted", text: "Not recorded." }),
-      o.payment !== "paypal" ? el("button", { type: "button", class: "link", onclick: () => box.replaceChildren(el("h4", { text: head }), payerFields(o, "Save payer", (payer) => setOrder(o, { payer }, "Payer saved"))) }, has ? "Edit" : et ? "Add sender" : "Add from PayPal") : null);
+      o.payment !== "paypal" && o.payment !== "square" ? el("button", { type: "button", class: "link", onclick: () => box.replaceChildren(el("h4", { text: head }), payerFields(o, "Save payer", (payer) => setOrder(o, { payer }, "Payer saved"))) }, has ? "Edit" : et ? "Add sender" : "Add from PayPal") : null);
     show();
     return box;
   }
@@ -792,14 +793,16 @@
         const box = el("div", { class: "await-box" });
         const intro = o.payment === "auction"
           ? el("p", {}, `Won at auction by ${o.buyer && o.buyer.name}${o.rank > 1 ? ` (offered as bidder #${o.rank})` : ""}. They were emailed a link to pay `, el("b", { text: orderMoney(o.amount, o.currency) }), " plus delivery. Check PayPal for ", el("b", { text: o.number }), ".")
+          : o.payment === "square"
+            ? el("p", {}, "Customer is paying ", el("b", { text: orderMoney(o.amount, o.currency) }), " by card on Square. This confirms by itself once they pay; if they don't finish within an hour, it's cancelled and the pieces go back on sale. Nothing to do.")
           : o.payment === "etransfer"
             ? el("p", {}, "Customer was asked to send an Interac e-Transfer of ", el("b", { text: orderMoney(o.amount, o.currency) }), ` to ${o.payTo || "your e-Transfer email"}. When it arrives in the bank (look for `, el("b", { text: o.number }), " in the message, or their name), mark it paid. The pieces are reserved until then.")
             : el("p", {}, "Customer was sent to your PayPal.me to pay ", el("b", { text: orderMoney(o.amount, o.currency) }), ". When it shows in PayPal (look for ", el("b", { text: o.number }), " or their name), mark it paid. The pieces are reserved until then.");
         const due = el("p", { class: "due" }, `Cancelled automatically ${inTime(deadlineOf(o))} if not paid (${new Date(deadlineOf(o)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}).`);
-        const actions = el("div", { class: "two" },
+        const actions = o.payment === "square" ? null : el("div", { class: "two" },
           el("button", { type: "button", class: "btn", onclick: () => box.replaceChildren(intro, payerFields(o, "Mark paid", (payer) => setOrder(o, { status: "new", payer }, "Marked as paid 💰"))) }, "Mark paid…"),
           o.payment === "etransfer" ? null : el("a", { class: "btn light", href: "https://www.paypal.com/myaccount/activities/", target: "_blank", rel: "noopener" }, "Open PayPal"));
-        box.append(intro, due, actions);
+        box.append(...[intro, due, actions].filter(Boolean));
         return box;
       })() : null,
       o.status !== "cancelled" && !isAwaiting(o) ? stepsEl : null,
@@ -1003,6 +1006,7 @@
         el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.checkoutTest), onchange: (e) => { d.checkoutTest = e.target.checked; dirty(); } }), el("span", { text: "Test mode: only show the cart at sruthiarts.com/?test" })),
         el("button", { class: "btn light", onclick: test }, "Test connection"), status,
         paypalCheck(d)),
+      squareCard(d, dirty),
       etransferCard(d, dirty),
       el("section", { class: "card", style: "--i:2" }, el("h2", { text: "Delivery & pickup" }),
         el("p", { class: "muted", style: "margin:0", text: `Delivery fee per order, in ${d.currency || "CAD"}. Use 0 for free delivery.` }),
@@ -1106,6 +1110,7 @@
       }
       if (clean.paypalClientId && !/^[A-Za-z0-9_-]{40,}$/.test(clean.paypalClientId)) return toast("PayPal client ID is the long code from developer.paypal.com → Apps & Credentials, not a username. Leave it empty until checkout is set up.", "err");
       clean.checkoutMode = clean.checkoutMode === "paypal" ? "paypal" : "paypalme";
+      if (clean.square) clean.square = { enabled: Boolean(clean.square.enabled) };
       if (clean.etransfer) {
         clean.etransfer = { enabled: Boolean(clean.etransfer.enabled), email: String(clean.etransfer.email || "").trim().toLowerCase() };
         if (clean.etransfer.enabled && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean.etransfer.email)) return toast("Add the email your bank receives Interac e-Transfers on, or switch e-Transfer off.", "err");
@@ -1118,6 +1123,18 @@
       toast("Settings saved"); render(true);
       loadOrders().then(renderNavBadges);
     } catch (e) { toast(e.message, "err"); }
+  }
+
+  // Square card checkout (cards, Apple Pay, Google Pay) for buyers in Canada and the US.
+  function squareCard(d, dirty) {
+    const sq = () => (d.square = d.square || { enabled: false });
+    const status = el("p", { class: "muted", style: "margin:0;font-size:.85rem" });
+    const api = (d.checkoutApi || "").replace(/\/+$/, "");
+    if (api) fetch(api + "/").then((r) => r.json()).then((h) => { status.textContent = h.square ? `Checkout server: Square connected (${h.squareEnv === "production" ? "live payments" : "sandbox — test payments only"}).` : "Checkout server: Square keys not added yet (see docs/SETUP.md → Square)."; }).catch(() => {});
+    return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Card checkout (Square)" }),
+      el("p", { class: "muted", style: "margin:0", text: "Buyers in Canada and the US pay by card, Apple Pay or Google Pay on Square's secure page and get 'Payment successful' straight away. Paid orders arrive by themselves; unpaid ones are released after an hour. Buyers elsewhere still use PayPal." }),
+      el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.square && d.square.enabled), onchange: (e) => { sq().enabled = e.target.checked; dirty(); } }), el("span", { text: "Offer card checkout (Square) to Canada and the US" })),
+      status);
   }
 
   // Interac e-Transfer for Canadian buyers: the money goes straight to the bank account behind this email.

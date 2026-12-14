@@ -66,6 +66,8 @@ if (data) {
     else for (const k of ["CA", "US", "intl"]) if (a.shipping[k] !== undefined && !(Number.isFinite(Number(a.shipping[k])) && Number(a.shipping[k]) >= 0)) errors.push(`content/settings.json: shipping.${k} must be a number, 0 or more`);
   }
   if (a.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email)) errors.push(`content/settings.json: email "${a.email}" is not a valid address`);
+  if (a.square !== undefined && (typeof a.square !== "object" || a.square === null)) errors.push("content/settings.json: square must be { enabled }");
+  if (a.square && a.square.enabled === true && !["CAD", "USD"].includes(a.currency || "CAD")) errors.push("content/settings.json: Square checkout needs the currency to be CAD or USD");
   if (a.etransfer !== undefined) {
     const et = a.etransfer;
     if (typeof et !== "object" || et === null) errors.push("content/settings.json: etransfer must be { enabled, email }");

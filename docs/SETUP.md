@@ -179,6 +179,20 @@ PayPal.me needs only a personal account, but you check each payment by hand. Aut
 
 Auction winners pay the same way: PayPal Checkout when it's switched on, otherwise the PayPal.me link with the exact total for their country.
 
+## 11. Square card checkout (Canada and US)
+
+Buyers in Canada and the US pay by card, Apple Pay or Google Pay on Square's secure page, then come back to the shop and see "Payment successful". The Worker prices the cart, holds the pieces for an hour, and marks the order paid only after Square confirms the full amount. Payouts go to the bank account linked in Square.
+
+1. **Square app:** developer.squareup.com → Applications → **SruthiArts Website**.
+2. **Location ID (not secret):** in the app, open **Locations** and copy the location ID — the **Sandbox** one first. In Cloudflare → Workers → **sruthiarts-checkout** → Settings → Variables and Secrets → **Add** → type *Text*, name `SQUARE_LOCATION_ID`, paste it.
+3. **Access token (secret):** in the app, open **Credentials**, choose **Sandbox**, copy the **Sandbox access token**. In Cloudflare add → type **Secret**, name `SQUARE_ACCESS_TOKEN`, paste it.
+4. **Webhook:** in the app, open **Webhooks → Subscriptions → Add subscription** (Sandbox): URL `https://sruthiarts-checkout.anilkumardvr.workers.dev/api/square/webhook`, events **payment.created** and **payment.updated**. Save, then copy its **Signature key** into Cloudflare as a **Secret** named `SQUARE_WEBHOOK_SIGNATURE_KEY`. (The URL must match `SQUARE_WEBHOOK_URL` in `worker/wrangler.toml` exactly.)
+5. **Switch it on:** Studio → Settings → **Card checkout (Square)** → tick **Offer card checkout** → Save. The card shows whether the server sees the keys, and whether it's sandbox or live.
+6. **Test in sandbox:** buy something with a Canadian address and pay with Square's test card **4111 1111 1111 1111**, any future expiry, CVV 111, postal code any valid one. You should land back on the shop with "Payment successful", get the email, and see the order under Orders. Cancel the test order in the Studio afterwards (it puts the piece back).
+7. **Go live** (after Square approves your account): repeat steps 2–4 with the **Production** location ID, access token and webhook, then set `SQUARE_ENV` to `production` (Cloudflare variable, or `worker/wrangler.toml`) and redeploy.
+
+Unpaid Square checkouts are cancelled by the hourly job once the hour is up: the payment page is deleted and the pieces go back on sale. The buyer gets no email for an abandoned checkout.
+
 ## Troubleshooting
 
 | What you see | What to check |

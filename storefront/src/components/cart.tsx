@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowLeft, Check, Copy, Landmark, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, CreditCard, Landmark, LoaderCircle, ShoppingBag, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +16,7 @@ import { Stepper } from "@/components/stepper";
 import { petals } from "@/components/effects";
 import {
   type Buyer, type OrderResult, ApiError, COUNTRIES, PROVINCES, STATES, addressLines, api, countryName, deliveryPayload,
-  etransferAnswer, etransferFor, feeFor, igHandle, igUrl, payMode, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
+  etransferAnswer, etransferFor, feeFor, squareFor, igHandle, igUrl, payMode, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -299,34 +299,120 @@ function PayMeView({ onDone, payWith = "paypalme", compact = false }: { onDone: 
   );
 }
 
-// Step 3 wrapper: Canadian buyers (and local pickup) choose Interac e-Transfer or PayPal; everyone else goes
-// straight to PayPal. Only the options for the buyer's country are shown.
+// Square: the server holds the pieces and returns Square's secure payment page; the buyer comes back to the shop
+// afterwards and the order is confirmed only once Square says it's paid.
+const SQUARE_PENDING = "sruthiarts.square";
+function SquareView({ compact = false }: { compact?: boolean }) {
+  const { shop, money, subtotal, buyer, lines, currency } = useStore();
+  const a = shop.artist;
+  const [busy, setBusy] = React.useState(false);
+  const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
+  const total = subtotal + feeFor(a, buyer);
+  const pay = async () => {
+    setBusy(true); setMsg({ text: "Opening secure checkout…" });
+    try {
+      const r = await postJson<{ url: string; number: string; token: string }>(api(a, "/api/square/checkout"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer) });
+      try { sessionStorage.setItem(SQUARE_PENDING, JSON.stringify({ n: r.number, t: r.token })); } catch { /* private mode */ }
+      window.location.assign(r.url);
+    } catch (e) {
+      setBusy(false); setMsg({ text: (e as Error).message, error: true });
+    }
+  };
+  return (
+    <div className="space-y-4">
+      {!compact && <><Recap /><Totals withFee /></>}
+      <p className="text-muted-foreground text-sm">You'll pay on Square's secure page with a debit or credit card, Apple Pay or Google Pay, then come straight back here. Your card details never touch this site.</p>
+      <Button size="lg" className="w-full" disabled={busy} onClick={pay}>{busy ? <LoaderCircle className="animate-spin" /> : <CreditCard />} Pay {money(total)} {currency} securely</Button>
+      <Status msg={msg} />
+    </div>
+  );
+}
+
+// Step 3 wrapper: shows only the ways to pay that work for the buyer's country. Canada: card / Apple Pay / Google
+// Pay (Square) and Interac e-Transfer; US: Square; everywhere else (and when Square is off): PayPal.
+type Method = "square" | "etransfer" | "paypal";
 function PayStep({ onDone }: { onDone: (d: Done) => void }) {
   const { shop, buyer } = useStore();
   const a = shop.artist;
-  const canEt = etransferFor(a, buyer);
-  const [choice, setChoice] = React.useState<"etransfer" | "paypal">(canEt ? "etransfer" : "paypal");
-  if (!canEt) return payMode(a) === "paypal" ? <PayPalView onDone={onDone} /> : <PayMeView onDone={onDone} />;
-  const opt = (id: "etransfer" | "paypal", title: string, sub: string, icon: React.ReactNode) => (
-    <Label htmlFor={`pay-${id}`} className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 font-normal transition-colors", choice === id ? "border-primary bg-secondary/60" : "hover:bg-muted/50")}>
-      <RadioGroupItem id={`pay-${id}`} value={id} className="mt-0.5" />
-      <span className="grid gap-0.5"><span className="flex items-center gap-1.5 font-medium">{icon}{title}</span><span className="text-muted-foreground text-[13px]">{sub}</span></span>
-    </Label>
-  );
+  const methods: Method[] = [];
+  if (squareFor(a, buyer)) methods.push("square");
+  if (etransferFor(a, buyer)) methods.push("etransfer");
+  if (!methods.includes("square")) methods.push("paypal");
+  const [choice, setChoice] = React.useState<Method>(methods[0]);
+  const view = (m: Method, compact = false) =>
+    m === "square" ? <SquareView key="sq" compact={compact} />
+      : m === "etransfer" ? <PayMeView key="et" onDone={onDone} payWith="etransfer" compact={compact} />
+        : payMode(a) === "paypal" ? <PayPalView key="pp" onDone={onDone} compact={compact} /> : <PayMeView key="pm" onDone={onDone} compact={compact} />;
+  if (methods.length === 1) return view(methods[0]);
+  const info: Record<Method, [string, string, React.ReactNode]> = {
+    square: ["Card, Apple Pay or Google Pay", "Pay now on Square's secure page.", <CreditCard className="size-4" />],
+    etransfer: ["Interac e-Transfer", "From your Canadian bank's app. No fees.", <Landmark className="size-4" />],
+    paypal: ["PayPal or card", payMode(a) === "paypal" ? "PayPal balance, debit or credit card." : "On Sruthi's PayPal page: PayPal balance or a card.", <PayPalIcon className="size-4" />],
+  };
   return (
     <div className="space-y-4">
       <Recap />
       <Totals withFee />
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm font-medium">How would you like to pay?</legend>
-        <RadioGroup value={choice} onValueChange={(v) => setChoice(v as "etransfer" | "paypal")} className="grid gap-2">
-          {opt("etransfer", "Interac e-Transfer", "From your Canadian bank's app. No fees.", <Landmark className="size-4" />)}
-          {opt("paypal", "PayPal or card", payMode(a) === "paypal" ? "PayPal balance, debit or credit card." : "On Sruthi's PayPal page: PayPal balance or a card.", <PayPalIcon className="size-4" />)}
+        <RadioGroup value={choice} onValueChange={(v) => setChoice(v as Method)} className="grid gap-2">
+          {methods.map((m) => (
+            <Label key={m} htmlFor={`pay-${m}`} className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 font-normal transition-colors", choice === m ? "border-primary bg-secondary/60" : "hover:bg-muted/50")}>
+              <RadioGroupItem id={`pay-${m}`} value={m} className="mt-0.5" />
+              <span className="grid gap-0.5"><span className="flex items-center gap-1.5 font-medium">{info[m][2]}{info[m][0]}</span><span className="text-muted-foreground text-[13px]">{info[m][1]}</span></span>
+            </Label>
+          ))}
         </RadioGroup>
       </fieldset>
-      {choice === "etransfer"
-        ? <PayMeView key="et" onDone={onDone} payWith="etransfer" compact />
-        : payMode(a) === "paypal" ? <PayPalView key="pp" onDone={onDone} compact /> : <PayMeView key="pm" onDone={onDone} compact />}
+      {view(choice, true)}
+    </div>
+  );
+}
+
+// Back from Square (?paid=SA-…&t=…): confirm with the server, which asks Square. Square's notice can lag a few
+// seconds behind the redirect, so it checks a few times before saying the payment hasn't arrived.
+function useSquareReturn(finish: (d: Done) => void) {
+  const { shop, showCart } = useStore();
+  const [state, setState] = React.useState<null | { checking: boolean; payUrl?: string; error?: string }>(null);
+  React.useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    const n = q.get("paid"), t = q.get("t");
+    if (!n || !t) return;
+    history.replaceState(null, "", location.pathname + location.hash);
+    setState({ checking: true });
+    showCart("done");
+    let alive = true;
+    (async () => {
+      for (let i = 0; i < 8 && alive; i++) {
+        try {
+          const res = await fetch(api(shop.artist, `/api/square/confirm?n=${encodeURIComponent(n)}&t=${encodeURIComponent(t)}`));
+          const r = (await res.json()) as OrderResult & { error?: string };
+          if (!res.ok) { setState({ checking: false, error: r.error || "We couldn't find this order." }); return; }
+          if (r.paid) {
+            try { sessionStorage.removeItem(SQUARE_PENDING); } catch { /* ignore */ }
+            setState(null); finish({ kind: "paid", r }); return;
+          }
+          if (i === 7) { setState({ checking: false, payUrl: r.payUrl }); return; }
+        } catch { if (i === 7) { setState({ checking: false, error: "We couldn't check the payment. Please refresh the page in a moment." }); return; } }
+        await new Promise((ok) => setTimeout(ok, 2000));
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+  return state;
+}
+
+function SquareReturnView({ state }: { state: { checking: boolean; payUrl?: string; error?: string } }) {
+  const { closeCart, shop } = useStore();
+  const ig = igHandle(shop.artist);
+  if (state.checking) return <div className="flex flex-col items-center gap-3 py-10 text-center"><LoaderCircle className="text-primary size-8 animate-spin" /><p>Confirming your payment…</p></div>;
+  return (
+    <div className="flex flex-col items-center gap-3 py-6 text-center">
+      <h3 className="font-display text-2xl">{state.error ? "Something went wrong" : "Payment not received yet"}</h3>
+      <p className="text-muted-foreground text-sm">{state.error || "We haven't received your payment, so nothing has been charged and your order isn't confirmed. Your pieces are held for an hour."}</p>
+      {state.payUrl && <Button asChild size="lg" className="w-full"><a href={state.payUrl}><CreditCard /> Return to payment</a></Button>}
+      {ig && <p className="text-muted-foreground text-sm">Questions? Message <a className="text-primary underline underline-offset-4" href={igUrl(shop.artist)} target="_blank" rel="noopener">@{ig}</a>.</p>}
+      <Button variant="outline" onClick={closeCart}>Close</Button>
     </div>
   );
 }
@@ -483,7 +569,7 @@ function DoneView({ done }: { done: Done }) {
         </>
       ) : (
         <>
-          <p className="text-sm">Paid {money(Number(r.total))} {r.currency || ""}. {r.emailed ? "Your order confirmation and PayPal's receipt are on their way to" : "PayPal is emailing your receipt to"} {buyer.email.trim()}.</p>
+          <p className="text-sm">Paid {money(Number(r.total))} {r.currency || ""}. {r.payment === "square" ? (r.emailed ? "Your payment confirmation and Square's receipt are on their way to" : "Square is emailing your receipt to") : r.emailed ? "Your payment confirmation and PayPal's receipt are on their way to" : "PayPal is emailing your receipt to"} {buyer.email.trim() || "your email"}.</p>
           {r.emailed && <p className="text-muted-foreground text-sm">{pickup ? "" : "We'll email you again when it ships. "}Check your spam folder if it doesn't arrive in a few minutes.</p>}
           <p className="text-muted-foreground text-sm">{pickup ? "Sruthi has your order and will message you to arrange the pickup." : "Sruthi has your order and will ship it to the address you gave. Keep your order number handy if you have questions."}</p>
         </>
@@ -513,7 +599,8 @@ export function CartPanel() {
     if (d.kind === "paid") petals();
   };
 
-  const title = cartStep === "done" && done?.kind === "saved" ? "Complete your payment" : cartStep === "done" ? "Payment successful" : TITLES[cartStep];
+  const sqReturn = useSquareReturn(finish);
+  const title = sqReturn ? (sqReturn.checking ? "Confirming payment" : "Payment") : cartStep === "done" && done?.kind === "saved" ? "Complete your payment" : cartStep === "done" ? "Payment successful" : TITLES[cartStep];
   const body = (
     <>
       <div className="flex items-center gap-2 px-5 pt-4 pb-3">
@@ -534,7 +621,8 @@ export function CartPanel() {
         {cartStep === "cart" && <CartView />}
         {cartStep === "details" && <DetailsView />}
         {cartStep === "pay" && <PayStep onDone={finish} />}
-        {cartStep === "done" && done && <DoneView done={done} />}
+        {cartStep === "done" && sqReturn && <SquareReturnView state={sqReturn} />}
+        {cartStep === "done" && !sqReturn && done && <DoneView done={done} />}
       </div>
     </>
   );

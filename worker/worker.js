@@ -5,6 +5,10 @@
 //                                    (content/settings.json → shipping), then create a PayPal order.
 //   POST /api/requests               PayPal.me or Interac e-Transfer: save the order + address, reserve the pieces,
 //                                    return how to pay (PayPal.me link, or the e-Transfer email; Canada only).
+//   POST /api/square/checkout        Square (cards, Apple Pay, Google Pay; Canada and US): price the cart, hold the
+//                                    pieces for 1 hour, and return a Square payment page for the exact total.
+//   GET  /api/square/confirm?n=&t=   After Square sends the buyer back: check with Square that it's paid, then confirm.
+//   POST /api/square/webhook         Square's signed payment notice (confirms orders even if the buyer closes the tab).
 //   POST /api/orders/:id/capture     Take the payment, lower each item's quantity in the repo (Sold at 0),
 //                                    save the order with the delivery address, and send Sruthi a WhatsApp alert.
 //   GET  /api/stock                  Public live stock: { items: { [id]: { quantity, status, price } } } read from
@@ -525,6 +529,163 @@ async function captureOrder(env, orderId, ctx, request) {
   return json({ ok: true, orderId, number: order.number, items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), total: order.amount, currency: order.currency, method: delivery.method, buyerName: delivery.name || order.buyer.name, stock, emailed: Boolean(env.RESEND_API_KEY && env.ORDERS) });
 }
 
+// ---------- Square checkout (Canada and US) ----------
+// The server prices the cart, saves the order as "awaiting" with the pieces held, and asks Square for a hosted
+// payment page with exactly that total. The order is only marked paid after Square itself says the payment is
+// COMPLETED for the right amount and currency — never because the browser says so. Unpaid Square orders are
+// cancelled after an hour (the payment page is deleted and the pieces go back on sale).
+// Settings: SQUARE_ENV (sandbox | production), SQUARE_LOCATION_ID, SQUARE_ACCESS_TOKEN (secret),
+//   SQUARE_WEBHOOK_SIGNATURE_KEY (secret) and SQUARE_WEBHOOK_URL (the exact URL entered in Square's webhook setup).
+const SQUARE_VERSION = "2025-01-23";
+const SQUARE_HOLD_MS = 60 * 60 * 1000;
+const squareBase = (env) => (env.SQUARE_ENV === "production" ? "https://connect.squareup.com" : "https://connect.squareupsandbox.com");
+const squareReady = (env) => Boolean(env.SQUARE_ACCESS_TOKEN && env.SQUARE_LOCATION_ID && env.ORDERS);
+const squareOf = (settings) => ({ enabled: Boolean(settings && settings.square && settings.square.enabled === true) });
+// Who may pay with Square: Canada, the US and local pickup.
+const squareAllowed = (delivery) => delivery.method === "pickup" || (delivery.address && (delivery.address.country === "CA" || delivery.address.country === "US"));
+const cents = (n) => Math.round(Number(n) * 100);
+async function square(env, method, path, body) {
+  const res = await fetch(`${squareBase(env)}${path}`, {
+    method,
+    headers: { authorization: `Bearer ${env.SQUARE_ACCESS_TOKEN}`, "square-version": SQUARE_VERSION, "content-type": "application/json", accept: "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+async function squareCheckout(env, request, ctx) {
+  if (!squareReady(env)) throw new HttpError(503, "Card checkout isn't set up yet. Please choose another way to pay.", "no_square");
+  const body = await request.json().catch(() => ({}));
+  if (!Array.isArray(body.items)) throw new HttpError(400, "Your cart is empty.", "empty");
+  const { lines, delivery, subtotal, shipping, total, currency, settings } = await prepareCart(env, body);
+  if (!squareOf(settings).enabled) throw new HttpError(400, "Card checkout isn't switched on. Please choose another way to pay.", "no_square");
+  if (!squareAllowed(delivery)) throw new HttpError(400, "Card checkout is for Canada and the US. Please choose another way to pay.", "square_country");
+  if (currency !== "CAD" && currency !== "USD") throw new HttpError(400, "Card checkout needs the shop currency to be CAD.", "square_currency");
+
+  const now = Date.now();
+  const number = orderNumber();
+  const payToken = randomToken();
+  // Hold the pieces while the buyer pays.
+  const stock = [];
+  for (const l of lines) {
+    const r = await decrementStock(env, l.id, l.qty, number, "Card checkout").catch((e) => ({ ok: false, error: e.message }));
+    if (r.title) l.title = r.title;
+    stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
+  }
+  const putBack = async () => { for (const l of lines) await restock(env, l.id, l.qty, number).catch(() => {}); };
+
+  const back = `${shopUrl(env)}/?paid=${encodeURIComponent(number)}&t=${encodeURIComponent(payToken)}`;
+  const lineItems = lines.map((l) => ({ name: l.title.slice(0, 255), quantity: String(l.qty), base_price_money: { amount: cents(l.price), currency } }));
+  if (shipping > 0) lineItems.push({ name: delivery.method === "pickup" ? "Pickup" : `Delivery (${countryLabel(delivery.address.country)})`, quantity: "1", base_price_money: { amount: cents(shipping), currency } });
+  const res = await square(env, "POST", "/v2/online-checkout/payment-links", {
+    idempotency_key: number,
+    order: { location_id: env.SQUARE_LOCATION_ID, reference_id: number, line_items: lineItems },
+    checkout_options: { redirect_url: back, ask_for_shipping_address: false, accepted_payment_methods: { apple_pay: true, google_pay: true }, ...(validEmail(settings.email) ? { merchant_support_email: settings.email } : {}) },
+    pre_populated_data: { buyer_email: delivery.email },
+    payment_note: `SruthiArts order ${number}`,
+  });
+  const link = res.ok && res.data.payment_link;
+  if (!link || !link.url || !link.order_id) {
+    console.log("square link failed", res.status, JSON.stringify(res.data).slice(0, 600));
+    await putBack();
+    throw new HttpError(502, "Card checkout couldn't start. Please try again in a moment. You have not been charged.", "square_create");
+  }
+  const order = {
+    number, orderId: number, payment: "square", items: lines, subtotal, shipping, amount: total, currency, delivery,
+    addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock,
+    stockTaken: stock.every((x) => x.left !== null), status: "awaiting", tracking: "", createdAt: iso(now), payBy: iso(now + SQUARE_HOLD_MS),
+    payToken, square: { linkId: link.id, orderId: link.order_id, url: link.url },
+  };
+  const key = orderKey(now, number);
+  await env.ORDERS.put(key, JSON.stringify(order));
+  await env.ORDERS.put(`ordnum:${number}`, key);
+  await env.ORDERS.put(`sqorder:${link.order_id}`, key, { expirationTtl: 30 * 24 * 3600 });
+  return json({ ok: true, url: link.url, number, token: payToken, total: Number(total), currency });
+}
+
+// Asks Square whether the order is paid in full, for the expected amount. Returns the payment, or null.
+async function squarePaid(env, order) {
+  const r = await square(env, "GET", `/v2/orders/${encodeURIComponent(order.square.orderId)}`);
+  const o = r.ok && r.data.order;
+  if (!o) return null;
+  const expected = cents(order.amount);
+  const tender = (o.tenders || []).find((t) => t.payment_id);
+  if (!tender || !o.total_money || o.total_money.amount !== expected || o.total_money.currency !== order.currency) {
+    if (tender) console.log(JSON.stringify({ security: "square_amount_mismatch", number: order.number, expected, got: o.total_money }));
+    return null;
+  }
+  const p = await square(env, "GET", `/v2/payments/${encodeURIComponent(tender.payment_id)}`);
+  const pay = p.ok && p.data.payment;
+  if (!pay || pay.status !== "COMPLETED" || !pay.amount_money || pay.amount_money.amount !== expected || pay.amount_money.currency !== order.currency || pay.order_id !== order.square.orderId) return null;
+  return pay;
+}
+
+// Marks a Square order paid once (re-reads it first, so the return page and the webhook can't both do it).
+async function squareFinalize(env, key, ctx) {
+  const order = JSON.parse((await env.ORDERS.get(key)) || "null");
+  if (!order || order.payment !== "square") return { order, paid: false };
+  if (order.status !== "awaiting" && order.paidAt) return { order, paid: true };
+  const pay = await squarePaid(env, order);
+  if (!pay) return { order, paid: false };
+  const fresh = JSON.parse((await env.ORDERS.get(key)) || "null") || order;
+  if (fresh.paidAt) return { order: fresh, paid: true };
+  const late = fresh.status === "cancelled";
+  if (late && !fresh.stockTaken) {
+    // Paid after the hold lapsed: take the pieces again and flag it for Sruthi.
+    for (const l of fresh.items || []) await decrementStock(env, l.id, Number(l.qty) || 1, fresh.number, "Late card payment").catch(() => {});
+    fresh.stockTaken = true;
+  }
+  const card = pay.card_details && pay.card_details.card;
+  Object.assign(fresh, {
+    status: "new", paidAt: iso(Date.now()), updatedAt: iso(Date.now()), captureId: pay.id, amount: money(pay.amount_money.amount / 100),
+    payer: { name: fresh.delivery.name, email: pay.buyer_email_address || fresh.delivery.email, captureId: pay.id, card: card ? `${card.card_brand || "Card"} ••${card.last_4 || ""}` : (pay.source_type || "") },
+    ...(late ? { adminNote: "CHECK: paid after the 1-hour hold had lapsed — make sure the pieces are still available." } : {}),
+  });
+  await env.ORDERS.put(key, JSON.stringify(fresh));
+  ctx.waitUntil(emailQuietly(env, key, fresh, "paid"));
+  ctx.waitUntil(notifyWhatsApp(env, fresh).catch((e) => console.log("whatsapp failed", e.message)));
+  return { order: fresh, paid: true };
+}
+
+async function squareConfirm(env, request, ctx) {
+  const url = new URL(request.url);
+  const number = String(url.searchParams.get("n") || "");
+  if (!/^SA-[A-Z0-9]{4,16}$/.test(number) || !env.ORDERS) throw new HttpError(404, "Order not found.", "not_found");
+  const found = await findOrder(env, number);
+  if (!found || found.order.payment !== "square" || !safeEqual(url.searchParams.get("t") || "", found.order.payToken || "")) throw new HttpError(404, "Order not found.", "not_found");
+  const { order, paid } = await squareFinalize(env, found.key, ctx);
+  return json({
+    ok: true, paid, number, status: order.status, total: Number(order.amount), currency: order.currency, method: order.delivery.method, payment: "square",
+    items: (order.items || []).map((l) => ({ id: l.id, title: l.title, qty: l.qty })), stock: order.stock || [], emailed: paid && Boolean(env.RESEND_API_KEY),
+    ...(paid ? {} : { payUrl: order.status === "awaiting" ? order.square.url : "" }),
+  });
+}
+
+// Square signs each notice: base64 HMAC-SHA256 of (notification URL + raw body) with the subscription's key.
+async function squareWebhook(env, request, ctx) {
+  if (!env.SQUARE_WEBHOOK_SIGNATURE_KEY || !env.SQUARE_WEBHOOK_URL || !env.ORDERS) return json({ ok: false }, 503);
+  const raw = await request.text();
+  const key = await crypto.subtle.importKey("raw", enc.encode(env.SQUARE_WEBHOOK_SIGNATURE_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(env.SQUARE_WEBHOOK_URL + raw)));
+  let b = ""; for (const x of sig) b += String.fromCharCode(x);
+  if (!safeEqual(btoa(b), request.headers.get("x-square-hmacsha256-signature") || "")) {
+    securityLog("square_webhook_bad_signature", request);
+    return json({ ok: false }, 401);
+  }
+  let evt; try { evt = JSON.parse(raw); } catch { return json({ ok: false }, 400); }
+  const pay = evt && evt.data && evt.data.object && evt.data.object.payment;
+  if (pay && pay.order_id && pay.status === "COMPLETED") {
+    const k = await env.ORDERS.get(`sqorder:${pay.order_id}`);
+    if (k) ctx.waitUntil(squareFinalize(env, k, ctx).catch((e) => console.log("square finalize failed", e.message)));
+  }
+  return json({ ok: true });
+}
+// Hold lapsed: delete the payment page so it can't be paid any more.
+async function squareRelease(env, o) {
+  if (o.square && o.square.linkId && env.SQUARE_ACCESS_TOKEN) await square(env, "DELETE", `/v2/online-checkout/payment-links/${encodeURIComponent(o.square.linkId)}`).catch(() => {});
+}
+
 // ---------- WhatsApp ----------
 async function notifyWhatsApp(env, o) {
   const line = (s) => String(s || "—").replace(/\s+/g, " ").trim();
@@ -783,7 +944,7 @@ function orderEmail(o, kind, canReply = false) {
     ]],
     paid: [`Payment successful — your order number is ${o.number}`, [
       hi,
-      `Your payment of ${total} was successful and your order is confirmed. Your order number is ${o.number}.${o.payment === "paypal" ? " PayPal sends its own receipt as well." : ""}`,
+      `Your payment of ${total} was successful and your order is confirmed. Your order number is ${o.number}.${o.payment === "paypal" ? " PayPal sends its own receipt as well." : o.payment === "square" ? " Square sends its own receipt as well." : ""}`,
       itemsText(o), totalsText(o), whereText(o),
       pickup ? "I'll message you soon to arrange the pickup." : "I'll pack it with care and email you again as soon as it ships.",
       ref, sign,
@@ -1275,6 +1436,7 @@ async function expireUnpaid(env) {
   if (!env.ORDERS) return { released: [], lapsed: [], reminded: [] };
   const now = Date.now();
   const released = [], lapsed = [], reminded = [];
+  const pend = []; const cronCtx = { waitUntil: (p) => pend.push(p) };
   let cursor;
   do {
     const page = await env.ORDERS.list({ prefix: "order:", limit: 1000, cursor });
@@ -1282,10 +1444,16 @@ async function expireUnpaid(env) {
       const o = JSON.parse((await env.ORDERS.get(k.name)) || "null");
       if (!o || o.status !== "awaiting") continue;
       const deadline = o.payBy ? Date.parse(o.payBy) : Date.parse(o.createdAt) + PAY_WINDOW_MS;
+      // Square: confirm anything that was paid but never confirmed (tab closed, webhook missed) before cancelling.
+      if (o.payment === "square" && deadline <= now && squareReady(env)) {
+        const r = await squareFinalize(env, k.name, cronCtx).catch(() => ({ paid: false }));
+        if (r.paid) continue;
+        await squareRelease(env, o);
+      }
       if (!(deadline <= now)) {
         // 36 hours in: remind Sruthi once to check PayPal. remindedAt is saved only after the message goes out,
         // so a failed send is tried again next hour, and never twice once it's sent.
-        if (o.payment !== "auction" && !o.remindedAt && now - Date.parse(o.createdAt) >= REMIND_AFTER_MS) {
+        if (o.payment !== "auction" && o.payment !== "square" && !o.remindedAt && now - Date.parse(o.createdAt) >= REMIND_AFTER_MS) {
           const hours = Math.max(1, Math.round((deadline - now) / HOUR));
           try {
             await notifyText(env, [`Not paid yet: ${o.number}`, `${(o.items || []).map((l) => `${l.title} ×${l.qty}`).join(", ")} · ${fmtMoney(Number(o.amount), o.currency)} · ${(o.delivery && o.delivery.name) || (o.buyer && o.buyer.name) || ""}`, `Check ${o.payment === "etransfer" ? "the bank for the e-Transfer" : "PayPal"} and mark it paid in the studio, or it's cancelled in ${hours} hour${hours === 1 ? "" : "s"}.`]);
@@ -1300,11 +1468,12 @@ async function expireUnpaid(env) {
       else {
         for (const l of o.stockTaken ? o.items || [] : []) await restock(env, l.id, Number(l.qty) || 1, o.number).catch((e) => console.log("restock failed", e.message));
         o.stockTaken = false;
-        released.push(o);
+        if (o.payment !== "square") released.push(o);
       }
-      Object.assign(o, { status: "cancelled", cancelReason: "unpaid after 48 hours", updatedAt: iso(now) });
+      Object.assign(o, { status: "cancelled", cancelReason: o.payment === "square" ? "card checkout not completed within an hour" : "unpaid after 48 hours", updatedAt: iso(now) });
       await env.ORDERS.put(k.name, JSON.stringify(o));
-      await emailQuietly(env, k.name, o, "cancelled");
+      // An abandoned card checkout gets no email: the buyer never paid and never got a confirmation.
+      if (o.payment !== "square") await emailQuietly(env, k.name, o, "cancelled");
     }
     cursor = page.list_complete ? null : page.cursor;
   } while (cursor);
@@ -1316,6 +1485,7 @@ async function expireUnpaid(env) {
       lapsed.length ? `Auction wins not paid: ${lapsed.map(what).join("; ")} — offer them to the next bidder in the studio` : "",
     ]), "whatsapp");
   }
+  await Promise.allSettled(pend);
   return { released: released.map((o) => o.number), lapsed: lapsed.map((o) => o.number), reminded };
 }
 
@@ -1340,6 +1510,7 @@ export default {
       securityLog("origin_blocked", request);
       throw new HttpError(403, "Not allowed.", "origin");
     };
+    let pay = null; // read in the catch below, so it lives outside the try
     try {
       let res;
       if (request.method !== "GET" && request.method !== "HEAD") {
@@ -1352,9 +1523,9 @@ export default {
       const a = decodeURIComponent(url.pathname).match(/^\/api\/admin\/orders\/(order:[0-9]+:[A-Z0-9]+)$/);
       const au = url.pathname.match(/^\/api\/auctions\/([a-z0-9-]{1,80})(\/bid)?$/);
       const adm = url.pathname.match(/^\/api\/admin\/auctions\/([a-z0-9-]{1,80})\/(close|offer-next)$/);
-      const pay = url.pathname.match(/^\/api\/pay\/(SA-[A-Z0-9]{4,16})(?:\/(delivery|paypal|capture))?$/);
+      pay = url.pathname.match(/^\/api\/pay\/(SA-[A-Z0-9]{4,16})(?:\/(delivery|paypal|capture))?$/);
       if (url.pathname === "/" && request.method === "GET") {
-        res = json({ ok: true, checkout: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.GITHUB_TOKEN), paypalme: Boolean(env.GITHUB_TOKEN && env.ORDERS), etransfer: Boolean(env.GITHUB_TOKEN && env.ORDERS), paypalEnv: env.PAYPAL_ENV || "sandbox", orders: Boolean(env.ORDERS), whatsapp: Boolean((env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY) || (env.WHATSAPP_TOKEN && env.WHATSAPP_TO)), login: Boolean(env.GITHUB_OAUTH_CLIENT_ID), auctions: Boolean(env.AUCTION && env.ORDERS && env.BIDDER_SECRET && env.RESEND_API_KEY) });
+        res = json({ ok: true, checkout: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.GITHUB_TOKEN), paypalme: Boolean(env.GITHUB_TOKEN && env.ORDERS), etransfer: Boolean(env.GITHUB_TOKEN && env.ORDERS), square: squareReady(env), squareEnv: env.SQUARE_ENV === "production" ? "production" : "sandbox", paypalEnv: env.PAYPAL_ENV || "sandbox", orders: Boolean(env.ORDERS), whatsapp: Boolean((env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY) || (env.WHATSAPP_TOKEN && env.WHATSAPP_TO)), login: Boolean(env.GITHUB_OAUTH_CLIENT_ID), auctions: Boolean(env.AUCTION && env.ORDERS && env.BIDDER_SECRET && env.RESEND_API_KEY) });
       } else if (url.pathname === "/auth" && request.method === "GET") {
         return oauthStart(env, request);
       } else if (url.pathname === "/callback" && request.method === "GET") {
@@ -1370,6 +1541,15 @@ export default {
         fromShop();
         await limit(env, request, "capture", LIMITS.capture);
         res = await captureOrder(env, m[1], ctx, request);
+      } else if (url.pathname === "/api/square/checkout" && request.method === "POST") {
+        fromShop();
+        await limit(env, request, "create", LIMITS.create);
+        res = await squareCheckout(env, request, ctx);
+      } else if (url.pathname === "/api/square/confirm" && request.method === "GET") {
+        await limit(env, request, "pay", LIMITS.pay);
+        res = await squareConfirm(env, request, ctx);
+      } else if (url.pathname === "/api/square/webhook" && request.method === "POST") {
+        res = await squareWebhook(env, request, ctx);
       } else if (url.pathname === "/api/stock" && request.method === "GET") {
         res = await stockResponse(env, request, ctx);
       } else if (url.pathname === "/api/auctions" && request.method === "GET") {

@@ -35,6 +35,7 @@ export type Artist = {
   checkoutApi?: string;
   paypalClientId?: string;
   etransfer?: { enabled?: boolean; email?: string };
+  square?: { enabled?: boolean };
   categories?: Category[];
 };
 
@@ -130,6 +131,9 @@ export const etransferEmail = (a: Artist) => {
 export const etransferFor = (a: Artist, b: Buyer) => Boolean(etransferEmail(a)) && (a.currency || "CAD") === "CAD" && (b.method === "pickup" || b.country === "CA");
 // e-Transfer security answer: the order number without the dash (banks allow letters and digits only).
 export const etransferAnswer = (number?: string) => String(number || "").replace(/[^A-Z0-9]/gi, "");
+
+// Square card checkout (cards, Apple Pay, Google Pay): switched on in the studio, for Canada, the US and pickup.
+export const squareFor = (a: Artist, b: Buyer) => Boolean(a.square && a.square.enabled === true) && ["CAD", "USD"].includes(a.currency || "CAD") && (b.method === "pickup" || b.country === "CA" || b.country === "US");
 
 export const payMode = (a: Artist) => (a.checkoutMode === "paypal" ? "paypal" : "paypalme");
 // The checkout server (Cloudflare Worker) address, when one is set and looks right.
@@ -282,7 +286,8 @@ export type OrderResult = {
   currency?: string;
   method?: "ship" | "pickup";
   payUrl?: string;
-  payment?: "paypalme" | "etransfer" | "paypal";
+  payment?: "paypalme" | "etransfer" | "paypal" | "square";
+  paid?: boolean; // Square: confirmed with Square
   payTo?: string; // e-Transfer email
   items?: { title: string; qty: number }[];
   stock?: { id: string; left: number }[];
