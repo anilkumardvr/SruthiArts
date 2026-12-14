@@ -226,8 +226,12 @@ export function SiteFooter() {
   const ig = igHandle(shop.artist);
   return (
     <footer className="text-muted-foreground mx-auto max-w-[1180px] border-t py-8 text-center text-sm">
-      <p>© {new Date().getFullYear()} Sruthi Arts. {text(shop.pages?.footer?.text, DEFAULT_PAGES.footer.text)}</p>
-      <p className="mt-2">
+      <p className="text-foreground font-medium">SruthiArts</p>
+      <p className="mt-1 italic">Art made with passion.</p>
+      <p className="mt-3">© {new Date().getFullYear()} SruthiArts. All rights reserved.</p>
+      <p className="mt-1">{text(shop.pages?.footer?.text, DEFAULT_PAGES.footer.text)}</p>
+      <p className="mt-1 text-xs">SruthiArts is a registered operating name of 17222980 Canada Inc.</p>
+      <p className="mt-3">
         {ig && <><a className="text-primary underline-offset-4 hover:underline" href={igUrl(shop.artist)} target="_blank" rel="noopener">Instagram</a> · </>}
         <a className="text-primary underline-offset-4 hover:underline" href="admin/">Admin</a>
       </p>
