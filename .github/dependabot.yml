@@ -1,0 +1,12 @@
+# Weekly check for vulnerable or outdated packages. Dependabot opens a pull request; the PR build checks it.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /storefront
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

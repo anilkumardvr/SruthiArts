@@ -14,6 +14,11 @@ keep_vars = true
 #   { pattern = "api.sruthiarts.com", custom_domain = true },
 # ]
 
+# Keep Worker logs (free plan: 3 days) so security events can be searched in the dashboard:
+# Cloudflare → Workers → sruthiarts-checkout → Logs, filter on "security".
+[observability]
+enabled = true
+
 [vars]
 ALLOWED_ORIGINS = "https://www.sruthiarts.com,https://sruthiarts.com,https://anilkumardvr.github.io"
 GITHUB_REPO = "anilkumardvr/SruthiArts"

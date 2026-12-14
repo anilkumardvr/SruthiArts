@@ -434,8 +434,14 @@
   }
 
   // ---------- Photo processing: fix rotation, shrink to web size, convert to WebP (JPEG on older Safari) ----------
+  // Only real photo formats, and nothing huge. SVG is refused: it can carry scripts. Every photo is redrawn onto a
+  // canvas and saved as a fresh WebP/JPEG, so nothing hidden in the original file (scripts, location data) is uploaded.
+  const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif", "image/avif"];
+  const PHOTO_EXT = /\.(jpe?g|png|webp|heic|heif|gif|avif)$/i;
+  const MAX_PHOTO_MB = 25;
   async function processImage(file) {
-    if (!file || !file.type.startsWith("image/")) throw new Error("Choose a photo (JPG, PNG, HEIC or WebP).");
+    if (!file || !(PHOTO_TYPES.includes(file.type) || (!file.type && PHOTO_EXT.test(file.name || "")))) throw new Error("Choose a photo (JPG, PNG, HEIC or WebP).");
+    if (file.size > MAX_PHOTO_MB * 1024 * 1024) throw new Error(`That photo is over ${MAX_PHOTO_MB} MB. Please choose a smaller one.`);
     let bmp;
     try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
     catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("This photo format isn't supported by your browser. Try a JPG.")); i.src = URL.createObjectURL(file); }); }
@@ -461,7 +467,7 @@
     const body = el("div");
     const media = el("div", { class: "media-edit" });
     const s = sheet(el("div", {}, head(editing ? "Edit post" : "New post", el("button", { class: "txt plain", onclick: () => s.close() }, "Cancel"), shareBtn), body), { full: true });
-    const fileInput = el("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (e) => { pick([...e.target.files]); e.target.value = ""; } });
+    const fileInput = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif,image/avif", multiple: true, hidden: true, onchange: (e) => { pick([...e.target.files]); e.target.value = ""; } });
 
     async function pick(files) {
       files = files.filter(Boolean);
@@ -917,7 +923,7 @@
       opts.hint ? el("small", { text: opts.hint }) : null);
     const aboutPhoto = el("div", { class: "photo-field" },
       draft.about.photo ? el("img", { src: imgUrl(draft.about.photo), alt: "" }) : el("div", { class: "ph" }),
-      el("label", { class: "btn light" }, draft.about.photo ? "Change photo" : "Add a photo", el("input", { type: "file", accept: "image/*", hidden: true, onchange: async (e) => {
+      el("label", { class: "btn light" }, draft.about.photo ? "Change photo" : "Add a photo", el("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif,image/avif", hidden: true, onchange: async (e) => {
         try {
           const ph = await processImage(e.target.files[0]);
           toast("Uploading photo…");

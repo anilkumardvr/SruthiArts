@@ -92,6 +92,28 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html"))) {
   if (!/<html lang="/.test(html)) errors.push(`${file}: missing lang attribute on <html>`);
 }
 
+// 3. Security: nothing that shouldn't be public ends up in the published site.
+//    Everything under site/ is served on www.sruthiarts.com, on the same origin as the Studio login.
+{
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]));
+  const files = walk(SITE).map((f) => f.slice(SITE.length));
+  const blocked = /(^|\/)(\.env.*|.*\.env$|\.git(\/|$)|.*\.(db|sqlite3?|sql|pem|key|p12|pfx|bak|log)$|appsettings.*\.json$|\.dev\.vars$|id_rsa.*|.*secret.*)/i;
+  for (const f of files) if (blocked.test(f)) errors.push(`site/${f}: this kind of file must never be published (secrets, databases, backups or keys)`);
+  // Photos must be real images. An SVG can contain scripts, which would run on the shop's own address.
+  for (const f of files.filter((f) => f.startsWith("images/"))) {
+    if (!/\.(jpe?g|png|webp|gif|avif|svg)$/i.test(f)) errors.push(`site/${f}: only photo files belong in images/`);
+    if (/\.svg$/i.test(f)) {
+      const svg = readFileSync(join(SITE, f), "utf8");
+      if (/<script|\son[a-z]+\s*=|javascript:|<foreignObject|<iframe|<embed|<object|xlink:href\s*=\s*["']https?:/i.test(svg)) errors.push(`site/${f}: SVG contains scripts, event handlers or external links`);
+    }
+  }
+  // Text files shipped with the site must not contain anything that looks like a secret key or token.
+  const secret = /(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|gho_[A-Za-z0-9]{30,}|re_[A-Za-z0-9]{8,}_[A-Za-z0-9]{8,}|AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|EAA[A-Za-z0-9]{60,})/;
+  for (const f of files.filter((f) => /\.(html|js|mjs|css|json|yml|yaml|txt|md|svg)$/i.test(f))) {
+    if (secret.test(readFileSync(join(SITE, f), "utf8"))) errors.push(`site/${f}: looks like it contains a secret key or token — remove it and replace (revoke) the key`);
+  }
+}
+
 warnings.forEach((w) => console.log(`::warning::${w}`));
 errors.forEach((e) => console.log(`::error::${e}`));
 console.log(`\n${errors.length} error(s), ${warnings.length} warning(s)`);

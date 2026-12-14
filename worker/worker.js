@@ -56,6 +56,58 @@ class HttpError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 
+// ---------- Security logging ----------
+// One JSON line per suspicious event (blocked origin, rate limit, failed admin login, payment mismatch…). They
+// appear in Cloudflare → Workers → sruthiarts-checkout → Logs (observability is on in wrangler.toml); search for
+// "security". No buyer details or tokens are written, only the IP, country, path and a short reason.
+function securityLog(event, request, extra = {}) {
+  try {
+    const url = request ? new URL(request.url) : null;
+    console.log(JSON.stringify({
+      security: event,
+      ip: request ? request.headers.get("cf-connecting-ip") || "" : "",
+      country: request && request.cf ? request.cf.country || "" : "",
+      method: request ? request.method : "",
+      path: url ? url.pathname : "",
+      origin: request ? request.headers.get("origin") || "" : "",
+      ua: request ? String(request.headers.get("user-agent") || "").slice(0, 120) : "",
+      ...extra,
+    }));
+  } catch { /* logging must never break a request */ }
+}
+
+// ---------- Security headers (added to every Worker response) ----------
+const SECURITY_HEADERS = {
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "cross-origin-opener-policy": "same-origin-allow-popups",
+};
+// JSON responses never run as a page; the OAuth callback page needs its one inline script.
+const API_CSP = "default-src 'none'; frame-ancestors 'none'";
+
+// Requests bigger than this are refused before they are read (carts, addresses and bids are a few KB).
+const MAX_BODY_BYTES = 32 * 1024;
+
+// Rate limits per IP per hour, counted in KV (approximate). Generous for a real buyer, tight for a script.
+const LIMITS = {
+  create: 30,      // POST /api/orders (each one calls GitHub and PayPal)
+  capture: 30,     // POST /api/orders/:id/capture
+  pay: 120,        // /api/pay/:number… (winner pay page)
+  bid: 120,        // POST /api/auctions/:id/bid
+  adminFail: 20,   // failed admin logins before the IP is blocked for the hour
+};
+async function limit(env, request, name, max) {
+  if (!env.ORDERS) return;
+  const ok = await underLimit(env, `rl:${name}:${ipOf(request)}:${iso(Date.now()).slice(0, 13)}`, max, 3700);
+  if (!ok) {
+    securityLog("rate_limited", request, { bucket: name });
+    throw new HttpError(429, "Too many requests from this connection. Please wait a little and try again.", "rate");
+  }
+}
+
 // ---------- CORS ----------
 function allowedOrigin(env, request) {
   const origin = request.headers.get("origin") || "";
@@ -216,6 +268,12 @@ async function paypal(env, path, body) {
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
 }
+async function paypalGet(env, path) {
+  const token = await paypalToken(env);
+  const res = await fetch(`${paypalBase(env)}${path}`, { headers: { authorization: `Bearer ${token}` } });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
 const money = (n) => (Math.round(Number(n) * 100) / 100).toFixed(2);
 
 // ---------- Cart checkout ----------
@@ -373,8 +431,25 @@ async function placeRequest(env, request, ctx) {
 // Short, readable order number, e.g. SA-K3F9QZ2B (time-based plus two random characters so it never repeats).
 const orderNumber = () => `SA-${Date.now().toString(36).toUpperCase().slice(-6)}${Array.from(crypto.getRandomValues(new Uint8Array(2)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("")}`;
 
-async function captureOrder(env, orderId, ctx) {
+async function captureOrder(env, orderId, ctx, request) {
   if (!/^[A-Z0-9]{5,40}$/.test(orderId)) throw new HttpError(400, "Unknown order.", "bad_order");
+  // Only capture PayPal orders this server created (POST /api/orders saves them as pending:<id> with the real
+  // prices). A PayPal order made in the browser with the public client ID could carry any amount, so without this
+  // check someone could pay $0.01 and still have the piece marked sold to them.
+  if (!env.ORDERS) throw new HttpError(503, "Orders can't be saved right now. You have not been charged.", "no_storage");
+  const pending = JSON.parse((await env.ORDERS.get(`pending:${orderId}`)) || "null");
+  if (!pending || !Array.isArray(pending.lines) || !pending.lines.length) {
+    securityLog("capture_unknown_order", request, { orderId });
+    throw new HttpError(400, "This checkout has expired. Please start again. You have not been charged.", "bad_order");
+  }
+  const expected = money(Number(pending.subtotal) + Number(pending.shipping));
+  // Check the PayPal order before taking any money: amount and currency must match what the server priced.
+  const check = await paypalGet(env, `/v2/checkout/orders/${orderId}`);
+  const amt = check.ok && check.data.purchase_units && check.data.purchase_units[0] && check.data.purchase_units[0].amount;
+  if (!amt || amt.value !== expected || amt.currency_code !== pending.currency) {
+    securityLog("capture_amount_mismatch", request, { orderId, expected, currency: pending.currency, got: amt ? `${amt.value} ${amt.currency_code}` : "unreadable" });
+    throw new HttpError(400, "This payment doesn't match your cart. Please start again. You have not been charged.", "amount_mismatch");
+  }
   const res = await paypal(env, `/v2/checkout/orders/${orderId}/capture`);
   const issue = res.data && res.data.details && res.data.details[0] && res.data.details[0].issue;
   if (issue === "INSTRUMENT_DECLINED") return json({ error: "Your payment method was declined. Please try another.", code: "declined", restart: true }, 402);
@@ -382,13 +457,11 @@ async function captureOrder(env, orderId, ctx) {
 
   const pu = res.data.purchase_units[0];
   const capture = pu.payments.captures[0];
-  const pending = env.ORDERS ? JSON.parse((await env.ORDERS.get(`pending:${orderId}`)) || "null") : null;
-  let lines = pending && pending.lines;
-  if (!lines) {
-    // No saved cart (older single-item page): read it from PayPal's record.
-    const [itemId, qtyStr] = String(capture.custom_id || pu.custom_id || "").split("|");
-    lines = itemId && itemId !== "cart" ? [{ id: itemId, title: itemId, qty: Math.max(1, Number(qtyStr) || 1), price: 0, image: "" }] : [];
-  }
+  // The pending record is single-use: a repeated capture call can't lower the stock twice.
+  await env.ORDERS.delete(`pending:${orderId}`);
+  const mismatch = capture.amount.value !== expected || capture.amount.currency_code !== pending.currency;
+  if (mismatch) securityLog("captured_amount_mismatch", request, { orderId, expected, captured: `${capture.amount.value} ${capture.amount.currency_code}` });
+  const lines = pending.lines;
   const stock = [];
   for (const l of lines) {
     const r = await decrementStock(env, l.id, l.qty, orderId).catch((e) => ({ ok: false, error: e.message }));
@@ -417,6 +490,7 @@ async function captureOrder(env, orderId, ctx) {
     buyer: { name: [payer.name && payer.name.given_name, payer.name && payer.name.surname].filter(Boolean).join(" "), email: payer.email_address || "" },
     // Who paid, as PayPal reports it (can differ from the delivery name).
     payment: "paypal",
+    ...(mismatch ? { adminNote: `CHECK: PayPal captured ${capture.amount.value} ${capture.amount.currency_code}, expected ${expected} ${pending.currency}.` } : {}),
     payer: { name: [payer.name && payer.name.given_name, payer.name && payer.name.surname].filter(Boolean).join(" "), email: payer.email_address || "", payerId: payer.payer_id || "", captureId: capture.id },
     paidAt: new Date(now).toISOString(),
     stock,
@@ -477,12 +551,25 @@ async function notifyWhatsApp(env, o) {
 }
 
 // ---------- Admin (orders) ----------
+// Admin = a GitHub token with write (push) access to the shop repo. Failed attempts are logged, and an IP with too
+// many failures in an hour is blocked for the rest of that hour.
 async function requireAdmin(env, request) {
+  const failKey = `rl:adminfail:${ipOf(request)}:${iso(Date.now()).slice(0, 13)}`;
+  if (env.ORDERS && Number((await env.ORDERS.get(failKey)) || 0) >= LIMITS.adminFail) {
+    securityLog("admin_blocked", request);
+    throw new HttpError(429, "Too many failed logins from this connection. Please try again in an hour.", "rate");
+  }
+  const fail = async (status, message, code) => {
+    securityLog("admin_auth_failed", request, { reason: code });
+    if (env.ORDERS) await underLimit(env, failKey, Number.MAX_SAFE_INTEGER, 3700);
+    throw new HttpError(status, message, code);
+  };
   const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token) throw new HttpError(401, "Please log in again.", "no_token");
+  if (!token) return fail(401, "Please log in again.", "no_token");
+  if (token.length > 255 || !/^[A-Za-z0-9_.-]+$/.test(token)) return fail(401, "Please log in again.", "bad_token");
   const res = await gh(env, `/repos/${env.GITHUB_REPO}`, {}, token);
   const body = res.ok ? await res.json() : {};
-  if (!body.permissions || !body.permissions.push) throw new HttpError(403, "This GitHub account can't manage the shop.", "forbidden");
+  if (!body.permissions || !body.permissions.push) return fail(403, "This GitHub account can't manage the shop.", "forbidden");
 }
 const STATUSES = ["awaiting", "new", "packed", "shipped", "cancelled"];
 async function listOrders(env) {
@@ -532,11 +619,16 @@ async function updateOrder(env, request, key) {
   return json({ key, ...order, emailedNow });
 }
 
+// JSON placed inside an inline <script>: escape "<" so a value can never close the script tag early.
+const safeJs = (jsonText) => String(jsonText).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+
 // ---------- GitHub OAuth for the admin (Decap/Sveltia popup protocol) ----------
 function oauthStart(env, request) {
   const url = new URL(request.url);
   const state = crypto.randomUUID();
-  const scope = url.searchParams.get("scope") || "public_repo";
+  // Only the scopes the Studio needs; a crafted /auth?scope=… link can't ask GitHub for more.
+  const asked = url.searchParams.get("scope") || "public_repo";
+  const scope = asked === "repo" ? "repo" : "public_repo";
   const auth = new URL("https://github.com/login/oauth/authorize");
   auth.searchParams.set("client_id", env.GITHUB_OAUTH_CLIENT_ID);
   auth.searchParams.set("scope", scope);
@@ -563,12 +655,12 @@ async function oauthCallback(env, request) {
   }
   const origins = JSON.stringify((env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean));
   const html = `<!doctype html><meta charset="utf-8"><title>Signing in…</title><p style="font:16px system-ui;padding:24px">Signing in…</p><script>
-const allowed = ${origins}; const msg = ${JSON.stringify(payload)};
+const allowed = ${safeJs(origins)}; const msg = ${safeJs(JSON.stringify(payload))};
 function receive(e) { if (!allowed.includes(e.origin)) return; window.opener.postMessage(msg, e.origin); window.removeEventListener("message", receive); setTimeout(() => window.close(), 200); }
 window.addEventListener("message", receive);
 allowed.forEach((o) => window.opener && window.opener.postMessage("authorizing:github", o));
 </script>`;
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "set-cookie": "oauth_state=; Path=/; Max-Age=0" } });
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "set-cookie": "oauth_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0", "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'" } });
 }
 
 // ---------- Shared helpers for auctions and payments ----------
@@ -1221,10 +1313,22 @@ async function paypalStatus(env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const headers = cors(env, request);
+    const headers = { ...SECURITY_HEADERS, "content-security-policy": API_CSP, ...cors(env, request) };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    // State-changing calls must come from the shop's own pages (blocks cross-site request forgery from other sites).
+    const fromShop = () => {
+      if (allowedOrigin(env, request)) return;
+      securityLog("origin_blocked", request);
+      throw new HttpError(403, "Not allowed.", "origin");
+    };
     try {
       let res;
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        const len = Number(request.headers.get("content-length") || 0);
+        if (len > MAX_BODY_BYTES) { securityLog("body_too_large", request, { bytes: len }); throw new HttpError(413, "That request is too large.", "too_large"); }
+        const type = request.headers.get("content-type") || "";
+        if (request.body && len > 0 && !/^application\/json\b/i.test(type)) throw new HttpError(415, "Send JSON.", "bad_type");
+      }
       const m = url.pathname.match(/^\/api\/orders\/([A-Z0-9]+)\/capture$/);
       const a = decodeURIComponent(url.pathname).match(/^\/api\/admin\/orders\/(order:[0-9]+:[A-Z0-9]+)$/);
       const au = url.pathname.match(/^\/api\/auctions\/([a-z0-9-]{1,80})(\/bid)?$/);
@@ -1237,14 +1341,16 @@ export default {
       } else if (url.pathname === "/callback" && request.method === "GET") {
         return oauthCallback(env, request);
       } else if (url.pathname === "/api/requests" && request.method === "POST") {
-        if (!allowedOrigin(env, request)) throw new HttpError(403, "Not allowed.", "origin");
+        fromShop();
         res = await placeRequest(env, request, ctx);
       } else if (url.pathname === "/api/orders" && request.method === "POST") {
-        if (!allowedOrigin(env, request)) throw new HttpError(403, "Not allowed.", "origin");
+        fromShop();
+        await limit(env, request, "create", LIMITS.create);
         res = await createOrder(env, request);
       } else if (m && request.method === "POST") {
-        if (!allowedOrigin(env, request)) throw new HttpError(403, "Not allowed.", "origin");
-        res = await captureOrder(env, m[1], ctx);
+        fromShop();
+        await limit(env, request, "capture", LIMITS.capture);
+        res = await captureOrder(env, m[1], ctx, request);
       } else if (url.pathname === "/api/stock" && request.method === "GET") {
         res = await stockResponse(env, request, ctx);
       } else if (url.pathname === "/api/auctions" && request.method === "GET") {
@@ -1252,18 +1358,21 @@ export default {
       } else if (au && !au[2] && request.method === "GET") {
         res = await oneAuction(env, au[1]);
       } else if (au && au[2] && request.method === "POST") {
-        if (!allowedOrigin(env, request)) throw new HttpError(403, "Not allowed.", "origin");
+        fromShop();
+        await limit(env, request, "bid", LIMITS.bid);
         res = await placeBid(env, request, au[1], ctx);
       } else if (url.pathname === "/api/bidders/start" && request.method === "POST") {
-        if (!allowedOrigin(env, request)) throw new HttpError(403, "Not allowed.", "origin");
+        fromShop();
         res = await bidderStart(env, request);
       } else if (url.pathname === "/api/bidders/verify" && request.method === "POST") {
-        if (!allowedOrigin(env, request)) throw new HttpError(403, "Not allowed.", "origin");
+        fromShop();
         res = await bidderVerify(env, request);
       } else if (pay && !pay[2] && request.method === "GET") {
+        await limit(env, request, "pay", LIMITS.pay);
         res = await paySummary(env, pay[1], url.searchParams.get("t"));
       } else if (pay && pay[2] && request.method === "POST") {
-        if (!allowedOrigin(env, request)) throw new HttpError(403, "Not allowed.", "origin");
+        fromShop();
+        await limit(env, request, "pay", LIMITS.pay);
         res = pay[2] === "delivery" ? await payDelivery(env, request, pay[1]) : pay[2] === "paypal" ? await payCreatePaypal(env, request, pay[1]) : await payCapture(env, request, pay[1], ctx);
       } else if (url.pathname === "/api/admin/auctions" && request.method === "GET") {
         await requireAdmin(env, request);
@@ -1288,6 +1397,7 @@ export default {
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
       if (status === 500) console.log("error", e.stack || e.message);
+      if (e instanceof HttpError && e.code === "not_found" && pay) securityLog("bad_pay_link", request, { number: pay[1] });
       return json({ error: e instanceof HttpError ? e.message : "Something went wrong. You have not been charged.", code: e.code || "error" }, status, headers);
     }
   },
