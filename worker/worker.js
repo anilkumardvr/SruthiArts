@@ -3,7 +3,8 @@
 // What it does
 //   POST /api/orders                 Cart checkout: check stock and real prices in the repo, add the delivery fee
 //                                    (content/settings.json → shipping), then create a PayPal order.
-//   POST /api/requests               PayPal.me mode: save the order + address, reserve the pieces, return the pay link.
+//   POST /api/requests               PayPal.me or Interac e-Transfer: save the order + address, reserve the pieces,
+//                                    return how to pay (PayPal.me link, or the e-Transfer email; Canada only).
 //   POST /api/orders/:id/capture     Take the payment, lower each item's quantity in the repo (Sold at 0),
 //                                    save the order with the delivery address, and send Sruthi a WhatsApp alert.
 //   GET  /api/stock                  Public live stock: { items: { [id]: { quantity, status, price } } } read from
@@ -397,14 +398,29 @@ async function rateLimited(env, request) {
   return false;
 }
 
+// Interac e-Transfer (Canada only): the buyer sends the total from their own bank to the shop's e-Transfer email,
+// with the order number in the message. Sruthi marks it Paid in the studio when it lands in the bank account.
+const etransferOf = (settings) => {
+  const e = (settings && settings.etransfer) || {};
+  const email = String(e.email || "").trim().toLowerCase();
+  return { enabled: e.enabled === true && validEmail(email), email };
+};
+// Who may pay by e-Transfer: Canadian addresses and local pickup (Toronto), in Canadian dollars.
+const etransferAllowed = (delivery, currency) => currency === "CAD" && (delivery.method === "pickup" || (delivery.address && delivery.address.country === "CA"));
+
 async function placeRequest(env, request, ctx) {
   if (!env.ORDERS) throw new HttpError(503, "Orders can't be saved right now. Please message Sruthi on Instagram.", "no_storage");
   if (await rateLimited(env, request)) throw new HttpError(429, "Too many orders from this connection. Please try again later or message Sruthi.", "rate");
   const body = await request.json().catch(() => ({}));
   if (!Array.isArray(body.items)) throw new HttpError(400, "Your cart is empty.", "empty");
   const { lines, delivery, subtotal, shipping, total, currency, settings } = await prepareCart(env, body);
+  const payWith = body.payWith === "etransfer" ? "etransfer" : "paypalme";
+  const et = etransferOf(settings);
   const user = paypalMeUser(settings.paypal);
-  if (!user) throw new HttpError(503, "Online payment isn't set up yet. Please message Sruthi on Instagram.", "no_paypal");
+  if (payWith === "etransfer") {
+    if (!et.enabled) throw new HttpError(400, "Interac e-Transfer isn't available right now. Please choose another way to pay.", "no_etransfer");
+    if (!etransferAllowed(delivery, currency)) throw new HttpError(400, "Interac e-Transfer is only for Canadian addresses. Please choose another way to pay.", "etransfer_country");
+  } else if (!user) throw new HttpError(503, "Online payment isn't set up yet. Please message Sruthi on Instagram.", "no_paypal");
   const now = Date.now();
   const number = orderNumber();
   // Reserve the pieces so nobody else buys them while this customer pays.
@@ -414,10 +430,11 @@ async function placeRequest(env, request, ctx) {
     if (r.title) l.title = r.title;
     stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
   }
-  const payUrl = `https://www.paypal.me/${encodeURIComponent(user)}/${total}${currency}`;
+  const payUrl = payWith === "paypalme" ? `https://www.paypal.me/${encodeURIComponent(user)}/${total}${currency}` : "";
+  const payTo = payWith === "etransfer" ? et.email : "";
   const order = {
-    number, orderId: number, payment: "paypalme", items: lines, subtotal, shipping, amount: total, currency, delivery,
-    addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock, payUrl,
+    number, orderId: number, payment: payWith, items: lines, subtotal, shipping, amount: total, currency, delivery,
+    addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock, payUrl, ...(payTo ? { payTo } : {}),
     stockTaken: stock.every((x) => x.left !== null), status: "awaiting", tracking: "", createdAt: new Date(now).toISOString(),
   };
   const key = `order:${String(9999999999999 - now).padStart(13, "0")}:${number.replace(/[^A-Z0-9]/g, "")}`;
@@ -425,7 +442,7 @@ async function placeRequest(env, request, ctx) {
   await env.ORDERS.put(`ordnum:${number}`, key);
   ctx.waitUntil(notifyWhatsApp(env, order).catch((e) => console.log("whatsapp failed", e.message)));
   ctx.waitUntil(emailQuietly(env, key, order, "placed"));
-  return json({ ok: true, number, total: Number(total), currency, payUrl, items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), method: delivery.method, stock, emailed: Boolean(env.RESEND_API_KEY) });
+  return json({ ok: true, number, total: Number(total), currency, payment: payWith, payUrl, ...(payTo ? { payTo } : {}), items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), method: delivery.method, stock, emailed: Boolean(env.RESEND_API_KEY) });
 }
 
 // Short, readable order number, e.g. SA-K3F9QZ2B (time-based plus two random characters so it never repeats).
@@ -521,7 +538,7 @@ async function notifyWhatsApp(env, o) {
     const text = [
       `New order ${o.number}: ${what}`,
       o.status === "awaiting"
-        ? `To pay by PayPal.me: ${o.amount} ${o.currency}${o.shipping ? ` (incl. ${o.shipping} delivery)` : ""} — check PayPal, then mark Paid in the studio`
+        ? `To pay by ${o.payment === "etransfer" ? "Interac e-Transfer" : "PayPal.me"}: ${o.amount} ${o.currency}${o.shipping ? ` (incl. ${o.shipping} delivery)` : ""} — check ${o.payment === "etransfer" ? "the bank" : "PayPal"}, then mark Paid in the studio`
         : `Paid: ${o.amount} ${o.currency}${o.shipping ? ` (incl. ${o.shipping} delivery)` : ""}`,
       `Customer: ${line(d.name)} · ${line(d.email)}${d.phone ? ` · ${d.phone}` : ""}`,
       d.method === "pickup" ? `Pickup: ${where}` : `Ship to: ${line(d.name)}, ${line(where)}`,
@@ -757,14 +774,16 @@ function orderEmail(o, kind, canReply = false) {
     placed: [`Order ${o.number}: please pay ${total} to confirm it`, [
       hi,
       `Thank you for your order! ${many ? "Your pieces are" : "Your piece is"} reserved for you for 48 hours.`,
-      `To confirm the order, pay ${total} on PayPal here:\n${o.payUrl || ""}\n\nPlease write ${o.number} in the PayPal note so I can match your payment.`,
+      o.payment === "etransfer"
+        ? `To confirm the order, send an Interac e-Transfer of ${total} from your bank's app or website to:\n${o.payTo || ""}\n\nPlease write ${o.number} in the e-Transfer message so I can match your payment. If your bank asks for a security question, use "What is the order number?" with the answer ${o.number.replace(/[^A-Z0-9]/g, "")}.`
+        : `To confirm the order, pay ${total} on PayPal here:\n${o.payUrl || ""}\n\nPlease write ${o.number} in the PayPal note so I can match your payment.`,
       itemsText(o), totalsText(o), whereText(o),
       "If the payment doesn't arrive within 48 hours, the order is cancelled and the pieces go back on sale.",
       ref, sign,
     ]],
     paid: [`Order ${o.number} confirmed — thank you!`, [
       hi,
-      `Your payment of ${total} has arrived and your order is confirmed.${o.payment === "paypalme" ? "" : " PayPal sends its own receipt as well."}`,
+      `Your payment of ${total} has arrived and your order is confirmed.${o.payment === "paypal" ? " PayPal sends its own receipt as well." : ""}`,
       itemsText(o), totalsText(o), whereText(o),
       pickup ? "I'll message you soon to arrange the pickup." : "I'll pack it with care and email you again as soon as it ships.",
       ref, sign,
@@ -1269,7 +1288,7 @@ async function expireUnpaid(env) {
         if (o.payment !== "auction" && !o.remindedAt && now - Date.parse(o.createdAt) >= REMIND_AFTER_MS) {
           const hours = Math.max(1, Math.round((deadline - now) / HOUR));
           try {
-            await notifyText(env, [`Not paid yet: ${o.number}`, `${(o.items || []).map((l) => `${l.title} ×${l.qty}`).join(", ")} · ${fmtMoney(Number(o.amount), o.currency)} · ${(o.delivery && o.delivery.name) || (o.buyer && o.buyer.name) || ""}`, `Check PayPal and mark it paid in the studio, or it's cancelled in ${hours} hour${hours === 1 ? "" : "s"}.`]);
+            await notifyText(env, [`Not paid yet: ${o.number}`, `${(o.items || []).map((l) => `${l.title} ×${l.qty}`).join(", ")} · ${fmtMoney(Number(o.amount), o.currency)} · ${(o.delivery && o.delivery.name) || (o.buyer && o.buyer.name) || ""}`, `Check ${o.payment === "etransfer" ? "the bank for the e-Transfer" : "PayPal"} and mark it paid in the studio, or it's cancelled in ${hours} hour${hours === 1 ? "" : "s"}.`]);
             o.remindedAt = iso(now);
             await env.ORDERS.put(k.name, JSON.stringify(o));
             reminded.push(o.number);
@@ -1335,7 +1354,7 @@ export default {
       const adm = url.pathname.match(/^\/api\/admin\/auctions\/([a-z0-9-]{1,80})\/(close|offer-next)$/);
       const pay = url.pathname.match(/^\/api\/pay\/(SA-[A-Z0-9]{4,16})(?:\/(delivery|paypal|capture))?$/);
       if (url.pathname === "/" && request.method === "GET") {
-        res = json({ ok: true, checkout: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.GITHUB_TOKEN), paypalme: Boolean(env.GITHUB_TOKEN && env.ORDERS), paypalEnv: env.PAYPAL_ENV || "sandbox", orders: Boolean(env.ORDERS), whatsapp: Boolean((env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY) || (env.WHATSAPP_TOKEN && env.WHATSAPP_TO)), login: Boolean(env.GITHUB_OAUTH_CLIENT_ID), auctions: Boolean(env.AUCTION && env.ORDERS && env.BIDDER_SECRET && env.RESEND_API_KEY) });
+        res = json({ ok: true, checkout: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.GITHUB_TOKEN), paypalme: Boolean(env.GITHUB_TOKEN && env.ORDERS), etransfer: Boolean(env.GITHUB_TOKEN && env.ORDERS), paypalEnv: env.PAYPAL_ENV || "sandbox", orders: Boolean(env.ORDERS), whatsapp: Boolean((env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY) || (env.WHATSAPP_TOKEN && env.WHATSAPP_TO)), login: Boolean(env.GITHUB_OAUTH_CLIENT_ID), auctions: Boolean(env.AUCTION && env.ORDERS && env.BIDDER_SECRET && env.RESEND_API_KEY) });
       } else if (url.pathname === "/auth" && request.method === "GET") {
         return oauthStart(env, request);
       } else if (url.pathname === "/callback" && request.method === "GET") {

@@ -712,7 +712,7 @@
     const wrap = el("div", { class: "orders" });
     if (S.ordersError) wrap.append(el("p", { class: "warn", text: S.ordersError }));
     wrap.append(el("div", { class: "orow" },
-      el("p", { class: "muted", style: "margin:0;flex:1", text: "Not paid yet. Check PayPal, then mark each one paid. Anything unpaid after 48 hours is cancelled automatically: shop pieces go back on sale, and auction pieces can be offered to the next bidder." }),
+      el("p", { class: "muted", style: "margin:0;flex:1", text: "Not paid yet. Check PayPal (or the bank, for e-Transfers), then mark each one paid. Anything unpaid after 48 hours is cancelled automatically: shop pieces go back on sale, and auction pieces can be offered to the next bidder." }),
       refreshBtn()));
     if (!list.length) { wrap.append(emptyState("Nothing waiting for payment", "Every order is paid. 🎉")); return wrap; }
     list.forEach((o, i) => wrap.append(orderCard(o, i)));
@@ -723,6 +723,13 @@
   // when a PayPal.me payment is marked paid.
   function payerFields(o, submitLabel, onSubmit) {
     const p = o.payer || {};
+    if (o.payment === "etransfer") {
+      const f = { name: el("input", { type: "text", placeholder: "Sender's name", value: p.name || o.delivery.name || "" }), captureId: el("input", { type: "text", placeholder: "e.g. CA1MRx4Tq9Pz", value: p.captureId || "" }) };
+      return el("form", { class: "payer-form", onsubmit: (e) => { e.preventDefault(); onSubmit({ name: f.name.value.trim(), email: "", captureId: f.captureId.value.trim() }); } },
+        el("label", { class: "field" }, el("span", { text: "Sender name (e-Transfer)" }), f.name),
+        el("label", { class: "field" }, el("span", { text: "e-Transfer reference number (optional)" }), f.captureId, el("small", { text: "In the bank's deposit notice or transaction details." })),
+        el("button", { class: "btn", type: "submit" }, submitLabel));
+    }
     const f = { name: el("input", { type: "text", placeholder: "Name on PayPal", value: p.name || o.delivery.name || "" }), email: el("input", { type: "email", placeholder: "PayPal email", value: p.email || "" }), captureId: el("input", { type: "text", placeholder: "Transaction ID, e.g. 8AB12345CD678901E", value: p.captureId || "" }) };
     return el("form", { class: "payer-form", onsubmit: (e) => { e.preventDefault(); onSubmit({ name: f.name.value.trim(), email: f.email.value.trim(), captureId: f.captureId.value.trim() }); } },
       el("label", { class: "field" }, el("span", { text: "Payer name (PayPal)" }), f.name),
@@ -733,14 +740,16 @@
   function payerBlock(o) {
     const p = o.payer || {};
     const has = p.name || p.email || p.captureId;
-    const box = el("section", { class: "payer" }, el("h4", { text: "Payer (PayPal)" }));
-    const show = () => box.replaceChildren(el("h4", { text: "Payer (PayPal)" }),
+    const et = o.payment === "etransfer";
+    const head = et ? "Payer (e-Transfer)" : "Payer (PayPal)";
+    const box = el("section", { class: "payer" }, el("h4", { text: head }));
+    const show = () => box.replaceChildren(el("h4", { text: head }),
       has ? el("dl", {},
         el("div", {}, el("dt", { text: "Name" }), el("dd", { text: p.name || "—" })),
-        el("div", {}, el("dt", { text: "PayPal email" }), el("dd", {}, p.email ? el("a", { href: `mailto:${p.email}` }, p.email) : "—")),
-        el("div", {}, el("dt", { text: "Transaction ID" }), el("dd", {}, p.captureId ? el("code", { text: p.captureId }) : "—", p.captureId ? el("button", { type: "button", class: "link", onclick: () => copyText(p.captureId, "Transaction ID copied") }, "Copy") : null)))
+        et ? null : el("div", {}, el("dt", { text: "PayPal email" }), el("dd", {}, p.email ? el("a", { href: `mailto:${p.email}` }, p.email) : "—")),
+        el("div", {}, el("dt", { text: et ? "Reference" : "Transaction ID" }), el("dd", {}, p.captureId ? el("code", { text: p.captureId }) : "—", p.captureId ? el("button", { type: "button", class: "link", onclick: () => copyText(p.captureId, "Transaction ID copied") }, "Copy") : null)))
         : el("p", { class: "muted", text: "Not recorded." }),
-      o.payment !== "paypal" ? el("button", { type: "button", class: "link", onclick: () => box.replaceChildren(el("h4", { text: "Payer (PayPal)" }), payerFields(o, "Save payer", (payer) => setOrder(o, { payer }, "Payer saved"))) }, has ? "Edit" : "Add from PayPal") : null);
+      o.payment !== "paypal" ? el("button", { type: "button", class: "link", onclick: () => box.replaceChildren(el("h4", { text: head }), payerFields(o, "Save payer", (payer) => setOrder(o, { payer }, "Payer saved"))) }, has ? "Edit" : et ? "Add sender" : "Add from PayPal") : null);
     show();
     return box;
   }
@@ -783,11 +792,13 @@
         const box = el("div", { class: "await-box" });
         const intro = o.payment === "auction"
           ? el("p", {}, `Won at auction by ${o.buyer && o.buyer.name}${o.rank > 1 ? ` (offered as bidder #${o.rank})` : ""}. They were emailed a link to pay `, el("b", { text: orderMoney(o.amount, o.currency) }), " plus delivery. Check PayPal for ", el("b", { text: o.number }), ".")
-          : el("p", {}, "Customer was sent to your PayPal.me to pay ", el("b", { text: orderMoney(o.amount, o.currency) }), ". When it shows in PayPal (look for ", el("b", { text: o.number }), " or their name), mark it paid. The pieces are reserved until then.");
+          : o.payment === "etransfer"
+            ? el("p", {}, "Customer was asked to send an Interac e-Transfer of ", el("b", { text: orderMoney(o.amount, o.currency) }), ` to ${o.payTo || "your e-Transfer email"}. When it arrives in the bank (look for `, el("b", { text: o.number }), " in the message, or their name), mark it paid. The pieces are reserved until then.")
+            : el("p", {}, "Customer was sent to your PayPal.me to pay ", el("b", { text: orderMoney(o.amount, o.currency) }), ". When it shows in PayPal (look for ", el("b", { text: o.number }), " or their name), mark it paid. The pieces are reserved until then.");
         const due = el("p", { class: "due" }, `Cancelled automatically ${inTime(deadlineOf(o))} if not paid (${new Date(deadlineOf(o)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}).`);
         const actions = el("div", { class: "two" },
           el("button", { type: "button", class: "btn", onclick: () => box.replaceChildren(intro, payerFields(o, "Mark paid", (payer) => setOrder(o, { status: "new", payer }, "Marked as paid 💰"))) }, "Mark paid…"),
-          el("a", { class: "btn light", href: "https://www.paypal.com/myaccount/activities/", target: "_blank", rel: "noopener" }, "Open PayPal"));
+          o.payment === "etransfer" ? null : el("a", { class: "btn light", href: "https://www.paypal.com/myaccount/activities/", target: "_blank", rel: "noopener" }, "Open PayPal"));
         box.append(intro, due, actions);
         return box;
       })() : null,
@@ -992,6 +1003,7 @@
         el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.checkoutTest), onchange: (e) => { d.checkoutTest = e.target.checked; dirty(); } }), el("span", { text: "Test mode: only show the cart at sruthiarts.com/?test" })),
         el("button", { class: "btn light", onclick: test }, "Test connection"), status,
         paypalCheck(d)),
+      etransferCard(d, dirty),
       el("section", { class: "card", style: "--i:2" }, el("h2", { text: "Delivery & pickup" }),
         el("p", { class: "muted", style: "margin:0", text: `Delivery fee per order, in ${d.currency || "CAD"}. Use 0 for free delivery.` }),
         el("div", { class: "fees" },
@@ -1094,6 +1106,11 @@
       }
       if (clean.paypalClientId && !/^[A-Za-z0-9_-]{40,}$/.test(clean.paypalClientId)) return toast("PayPal client ID is the long code from developer.paypal.com → Apps & Credentials, not a username. Leave it empty until checkout is set up.", "err");
       clean.checkoutMode = clean.checkoutMode === "paypal" ? "paypal" : "paypalme";
+      if (clean.etransfer) {
+        clean.etransfer = { enabled: Boolean(clean.etransfer.enabled), email: String(clean.etransfer.email || "").trim().toLowerCase() };
+        if (clean.etransfer.enabled && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean.etransfer.email)) return toast("Add the email your bank receives Interac e-Transfers on, or switch e-Transfer off.", "err");
+        if (clean.etransfer.enabled && (clean.currency || "CAD") !== "CAD") return toast("Interac e-Transfer only works in Canadian dollars. Set the currency to CAD, or switch e-Transfer off.", "err");
+      }
       if (clean.checkoutApi && clean.checkoutMode === "paypal" && !clean.paypalClientId) return toast("Automatic checkout needs the PayPal client ID. Add it, or choose PayPal.me link.", "err");
       if (clean.checkoutApi && clean.checkoutMode === "paypalme" && !clean.paypal) return toast("Add your PayPal.me username so customers can pay.", "err");
       const r = await putJson("content/settings.json", clean, "Admin: update settings", sha);
@@ -1101,6 +1118,19 @@
       toast("Settings saved"); render(true);
       loadOrders().then(renderNavBadges);
     } catch (e) { toast(e.message, "err"); }
+  }
+
+  // Interac e-Transfer for Canadian buyers: the money goes straight to the bank account behind this email.
+  function etransferCard(d, dirty) {
+    const et = () => (d.etransfer = d.etransfer || { enabled: false, email: "" });
+    const emailRow = el("label", { class: "field", hidden: !(d.etransfer && d.etransfer.enabled) },
+      el("span", { text: "e-Transfer email" }),
+      el("input", { type: "email", placeholder: "sruthiarts444@gmail.com", value: (d.etransfer && d.etransfer.email) || "", oninput: (e) => { et().email = e.target.value.trim(); dirty(); } }),
+      el("small", { text: "The email your bank account receives e-Transfers on. Turn on Autodeposit for it in online banking so money goes straight in." }));
+    return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Interac e-Transfer (Canada)" }),
+      el("p", { class: "muted", style: "margin:0", text: "Canadian buyers and pickups can choose to pay by e-Transfer from their bank, with no fees. Buyers elsewhere still pay with PayPal. You mark e-Transfer orders paid when the money arrives." }),
+      el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.etransfer && d.etransfer.enabled), onchange: (e) => { et().enabled = e.target.checked; emailRow.hidden = !e.target.checked; dirty(); } }), el("span", { text: "Offer Interac e-Transfer to Canadian buyers" })),
+      emailRow);
   }
 
   // ---------- boot ----------

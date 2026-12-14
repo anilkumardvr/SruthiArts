@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowLeft, Check, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Landmark, ShoppingBag, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +16,7 @@ import { Stepper } from "@/components/stepper";
 import { petals } from "@/components/effects";
 import {
   type Buyer, type OrderResult, ApiError, COUNTRIES, PROVINCES, STATES, addressLines, api, countryName, deliveryPayload,
-  feeFor, igHandle, igUrl, payMode, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
+  etransferAnswer, etransferFor, feeFor, igHandle, igUrl, payMode, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -177,7 +177,7 @@ function DetailsView() {
       <fieldset className="grid gap-3.5">
         <legend className="font-display mb-3 text-lg">Your details</legend>
         <Field id="f-name" label="Full name">{input("name", { autoComplete: "name" })}</Field>
-        <Field id="f-email" label="Email" hint="For your PayPal receipt and order updates.">{input("email", { type: "email", autoComplete: "email", inputMode: "email" })}</Field>
+        <Field id="f-email" label="Email" hint="For your receipt and order updates.">{input("email", { type: "email", autoComplete: "email", inputMode: "email" })}</Field>
         <Field id="f-phone" label="Phone" hint={method === "pickup" ? "Required for pickup." : "Optional, in case the courier needs it."}>{input("phone", { type: "tel", autoComplete: "tel", inputMode: "tel" })}</Field>
       </fieldset>
 
@@ -264,8 +264,8 @@ function Status({ msg }: { msg: { text: string; error?: boolean } | null }) {
   return <p role="status" className={cn("min-h-5 text-center text-sm", msg?.error ? "text-destructive" : "text-muted-foreground")}>{msg?.text}</p>;
 }
 
-// PayPal.me mode: save the order (pieces are reserved), then send the customer to pay the exact total.
-function PayMeView({ onDone }: { onDone: (d: Done) => void }) {
+// PayPal.me or Interac e-Transfer: save the order (pieces are reserved), then the customer pays the exact total.
+function PayMeView({ onDone, payWith = "paypalme", compact = false }: { onDone: (d: Done) => void; payWith?: "paypalme" | "etransfer"; compact?: boolean }) {
   const { shop, money, subtotal, buyer, lines, currency } = useStore();
   const a = shop.artist;
   const [busy, setBusy] = React.useState(false);
@@ -274,7 +274,7 @@ function PayMeView({ onDone }: { onDone: (d: Done) => void }) {
   const place = async () => {
     setBusy(true); setMsg({ text: "Saving your order…" });
     try {
-      const r = await postJson<OrderResult>(api(a, "/api/requests"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer) });
+      const r = await postJson<OrderResult>(api(a, "/api/requests"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), payWith });
       onDone({ kind: "saved", r });
     } catch (e) {
       setBusy(false); setMsg({ text: (e as Error).message, error: true });
@@ -283,15 +283,50 @@ function PayMeView({ onDone }: { onDone: (d: Done) => void }) {
   return (
     <div className="space-y-4">
       {a.checkoutTest && <TestBanner>Test mode: only people using the ?test link see the cart. Test orders are real, so cancel them in the studio afterwards.</TestBanner>}
-      <Recap />
-      <Totals withFee />
+      {!compact && <><Recap /><Totals withFee /></>}
       <ol className="text-muted-foreground list-decimal space-y-1.5 pl-5 text-sm marker:text-primary">
-        <li><b className="text-foreground font-medium">Place your order.</b> Your pieces are reserved for you.</li>
-        <li><b className="text-foreground font-medium">Pay on PayPal.</b> We open Sruthi's PayPal page with the exact total filled in. Pay with your PayPal balance or a card.</li>
+        <li><b className="text-foreground font-medium">Place your order.</b> Your pieces are reserved for you for 48 hours.</li>
+        {payWith === "etransfer"
+          ? <li><b className="text-foreground font-medium">Send an Interac e-Transfer</b> of the exact total from your bank's app. We show you the email and order number to use.</li>
+          : <li><b className="text-foreground font-medium">Pay on PayPal.</b> We open Sruthi's PayPal page with the exact total filled in. Pay with your PayPal balance or a card.</li>}
         <li><b className="text-foreground font-medium">Sruthi confirms</b>{buyer.method === "pickup" ? " and messages you to arrange the pickup." : " and ships to your address."}</li>
       </ol>
-      <Button size="lg" variant="paypal" className="w-full" disabled={busy} onClick={place}><PayPalIcon /> Place order · {money(total)} {currency}</Button>
+      {payWith === "etransfer"
+        ? <Button size="lg" className="w-full" disabled={busy} onClick={place}><Landmark /> Place order · {money(total)} {currency}</Button>
+        : <Button size="lg" variant="paypal" className="w-full" disabled={busy} onClick={place}><PayPalIcon /> Place order · {money(total)} {currency}</Button>}
       <Status msg={msg} />
+    </div>
+  );
+}
+
+// Step 3 wrapper: Canadian buyers (and local pickup) choose Interac e-Transfer or PayPal; everyone else goes
+// straight to PayPal. Only the options for the buyer's country are shown.
+function PayStep({ onDone }: { onDone: (d: Done) => void }) {
+  const { shop, buyer } = useStore();
+  const a = shop.artist;
+  const canEt = etransferFor(a, buyer);
+  const [choice, setChoice] = React.useState<"etransfer" | "paypal">(canEt ? "etransfer" : "paypal");
+  if (!canEt) return payMode(a) === "paypal" ? <PayPalView onDone={onDone} /> : <PayMeView onDone={onDone} />;
+  const opt = (id: "etransfer" | "paypal", title: string, sub: string, icon: React.ReactNode) => (
+    <Label htmlFor={`pay-${id}`} className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 font-normal transition-colors", choice === id ? "border-primary bg-secondary/60" : "hover:bg-muted/50")}>
+      <RadioGroupItem id={`pay-${id}`} value={id} className="mt-0.5" />
+      <span className="grid gap-0.5"><span className="flex items-center gap-1.5 font-medium">{icon}{title}</span><span className="text-muted-foreground text-[13px]">{sub}</span></span>
+    </Label>
+  );
+  return (
+    <div className="space-y-4">
+      <Recap />
+      <Totals withFee />
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-sm font-medium">How would you like to pay?</legend>
+        <RadioGroup value={choice} onValueChange={(v) => setChoice(v as "etransfer" | "paypal")} className="grid gap-2">
+          {opt("etransfer", "Interac e-Transfer", "From your Canadian bank's app. No fees.", <Landmark className="size-4" />)}
+          {opt("paypal", "PayPal or card", payMode(a) === "paypal" ? "PayPal balance, debit or credit card." : "On Sruthi's PayPal page: PayPal balance or a card.", <PayPalIcon className="size-4" />)}
+        </RadioGroup>
+      </fieldset>
+      {choice === "etransfer"
+        ? <PayMeView key="et" onDone={onDone} payWith="etransfer" compact />
+        : payMode(a) === "paypal" ? <PayPalView key="pp" onDone={onDone} compact /> : <PayMeView key="pm" onDone={onDone} compact />}
     </div>
   );
 }
@@ -316,7 +351,7 @@ export function loadPayPal(clientId: string, currency: string) {
 }
 
 // PayPal mode: PayPal/card buttons; the Worker creates and captures the order.
-function PayPalView({ onDone }: { onDone: (d: Done) => void }) {
+function PayPalView({ onDone, compact = false }: { onDone: (d: Done) => void; compact?: boolean }) {
   const { shop, buyer, lines, currency } = useStore();
   const a = shop.artist;
   const box = React.useRef<HTMLDivElement>(null);
@@ -371,8 +406,7 @@ function PayPalView({ onDone }: { onDone: (d: Done) => void }) {
   return (
     <div className="space-y-4">
       {a.checkoutTest && <TestBanner>Test mode: use a PayPal sandbox buyer account. No real money is charged.</TestBanner>}
-      <Recap />
-      <Totals withFee />
+      {!compact && <><Recap /><Totals withFee /></>}
       <div className={cn("min-h-[110px] transition-opacity", state === "busy" && "pointer-events-none opacity-50")}>
         {state === "loading" && <div className="grid gap-2.5"><span className="bg-muted h-12 animate-pulse rounded-full" /><span className="bg-muted h-12 animate-pulse rounded-full" /></div>}
         <div ref={box} />
@@ -384,6 +418,32 @@ function PayPalView({ onDone }: { onDone: (d: Done) => void }) {
 }
 
 // ---------- Done ----------
+// What to send, and where, for an Interac e-Transfer order. Each value has a copy button for the bank app.
+function EtransferSteps({ r }: { r: OrderResult }) {
+  const { money, buyer } = useStore();
+  const [copied, setCopied] = React.useState("");
+  const pickup = (r.method || buyer.method) === "pickup";
+  const copy = async (label: string, text: string) => { try { await navigator.clipboard.writeText(text); setCopied(label); } catch { /* clipboard blocked */ } };
+  const row = (label: string, value: string, hint?: string) => (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <div className="grid text-left"><span className="text-muted-foreground text-xs">{label}</span><b className="font-medium break-all">{value}</b>{hint && <span className="text-muted-foreground text-xs">{hint}</span>}</div>
+      <Button variant="outline" size="sm" onClick={() => copy(label, value)} aria-label={`Copy ${label}`}>{copied === label ? <Check /> : <Copy />}</Button>
+    </div>
+  );
+  return (
+    <>
+      <p className="bg-secondary text-secondary-foreground rounded-2xl px-4 py-3 text-sm">One last step: send an Interac e-Transfer from your bank's app or website within 48 hours.</p>
+      <div className="w-full divide-y rounded-2xl border px-4 text-sm">
+        {row("Amount", `${money(Number(r.total))} ${r.currency || ""}`.trim(), "Send this exact amount.")}
+        {row("Send to", r.payTo || "")}
+        {row("Message", r.number || "", "Put your order number in the message.")}
+        {row("Security answer (if asked)", etransferAnswer(r.number), "Question: What is the order number?")}
+      </div>
+      {r.emailed && <p className="text-muted-foreground text-sm">We've also emailed these details to {buyer.email.trim()}.</p>}
+      <p className="text-muted-foreground text-sm">{pickup ? "Once the e-Transfer arrives, Sruthi will message you to arrange the pickup." : "Once the e-Transfer arrives, Sruthi will pack and ship your order to the address you gave."}</p>
+    </>
+  );
+}
 function DoneView({ done }: { done: Done }) {
   const { shop, money, buyer, closeCart } = useStore();
   const { r, kind } = done;
@@ -399,7 +459,9 @@ function DoneView({ done }: { done: Done }) {
       <h3 className="font-display text-2xl">{first ? `Thank you, ${first}!` : "Thank you!"}</h3>
       <p>Order <b>{r.number || ""}</b>{kind === "saved" ? " is saved and your pieces are reserved." : ""}</p>
       <ul className="text-muted-foreground text-sm">{(r.items || []).map((i, k) => <li key={k}>{i.title} × {i.qty}</li>)}</ul>
-      {kind === "saved" ? (
+      {kind === "saved" && r.payment === "etransfer" ? (
+        <EtransferSteps r={r} />
+      ) : kind === "saved" ? (
         <>
           <p className="bg-secondary text-secondary-foreground rounded-2xl px-4 py-3 text-sm">One last step: pay the total on PayPal. Please write your order number in the PayPal note so Sruthi can match your payment.</p>
           <Button asChild size="lg" variant="paypal" className="w-full"><a href={r.payUrl} target="_blank" rel="noopener"><PayPalIcon /> Pay {money(Number(r.total))} {r.currency || ""} on PayPal</a></Button>
@@ -424,7 +486,7 @@ function DoneView({ done }: { done: Done }) {
 
 // ---------- Panel ----------
 export function CartPanel() {
-  const { shop, cartOpen, cartStep, cartNotes, closeCart, setCartStep, clearCart, applyStock, rememberBuyer } = useStore();
+  const { cartOpen, cartStep, cartNotes, closeCart, setCartStep, clearCart, applyStock, rememberBuyer } = useStore();
   const isPhone = useIsPhone();
   const [done, setDone] = React.useState<Done | null>(null);
   const bodyRef = React.useRef<HTMLDivElement>(null);
@@ -461,7 +523,7 @@ export function CartPanel() {
         )}
         {cartStep === "cart" && <CartView />}
         {cartStep === "details" && <DetailsView />}
-        {cartStep === "pay" && (payMode(shop.artist) === "paypal" ? <PayPalView onDone={finish} /> : <PayMeView onDone={finish} />)}
+        {cartStep === "pay" && <PayStep onDone={finish} />}
         {cartStep === "done" && done && <DoneView done={done} />}
       </div>
     </>

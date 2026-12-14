@@ -66,6 +66,12 @@ if (data) {
     else for (const k of ["CA", "US", "intl"]) if (a.shipping[k] !== undefined && !(Number.isFinite(Number(a.shipping[k])) && Number(a.shipping[k]) >= 0)) errors.push(`content/settings.json: shipping.${k} must be a number, 0 or more`);
   }
   if (a.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email)) errors.push(`content/settings.json: email "${a.email}" is not a valid address`);
+  if (a.etransfer !== undefined) {
+    const et = a.etransfer;
+    if (typeof et !== "object" || et === null) errors.push("content/settings.json: etransfer must be { enabled, email }");
+    else if (et.enabled === true && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(et.email || ""))) errors.push("content/settings.json: etransfer.email must be a valid address when e-Transfer is on");
+    else if (et.enabled === true && (a.currency || "CAD") !== "CAD") errors.push("content/settings.json: Interac e-Transfer needs the currency to be CAD");
+  }
 
   const pg = data.pages || {};
   for (const key of ["hero.title", "about.heading", "buy.heading", "contact.heading"]) {

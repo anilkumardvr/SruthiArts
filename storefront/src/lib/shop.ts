@@ -34,6 +34,7 @@ export type Artist = {
   checkoutMode?: "paypal" | "paypalme";
   checkoutApi?: string;
   paypalClientId?: string;
+  etransfer?: { enabled?: boolean; email?: string };
   categories?: Category[];
 };
 
@@ -120,6 +121,16 @@ export function paypalUrl(a: Artist, p: Painting) {
 
 // Two ways to take payment: "paypalme" (customer pays the total on Sruthi's PayPal.me link, she confirms it in
 // the studio) or "paypal" (automatic PayPal/card checkout; needs a PayPal Business app).
+// Interac e-Transfer: switched on in the studio, Canadian dollars, and only for Canadian addresses or local pickup.
+export const etransferEmail = (a: Artist) => {
+  const e = a.etransfer || {};
+  const email = String(e.email || "").trim();
+  return e.enabled === true && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : "";
+};
+export const etransferFor = (a: Artist, b: Buyer) => Boolean(etransferEmail(a)) && (a.currency || "CAD") === "CAD" && (b.method === "pickup" || b.country === "CA");
+// e-Transfer security answer: the order number without the dash (banks allow letters and digits only).
+export const etransferAnswer = (number?: string) => String(number || "").replace(/[^A-Z0-9]/gi, "");
+
 export const payMode = (a: Artist) => (a.checkoutMode === "paypal" ? "paypal" : "paypalme");
 // The checkout server (Cloudflare Worker) address, when one is set and looks right.
 export const validCheckoutApi = (a: Artist) => { const url = a.checkoutApi || ""; return /^https:\/\//.test(url) && !/paypal\.(me|com)/i.test(url); };
@@ -271,6 +282,8 @@ export type OrderResult = {
   currency?: string;
   method?: "ship" | "pickup";
   payUrl?: string;
+  payment?: "paypalme" | "etransfer" | "paypal";
+  payTo?: string; // e-Transfer email
   items?: { title: string; qty: number }[];
   stock?: { id: string; left: number }[];
   emailed?: boolean; // the server sends the buyer an order email
