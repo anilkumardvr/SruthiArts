@@ -71,7 +71,7 @@ jobs:
           done
           test -d storefront/dist/images/paintings || { echo "::error::storefront/dist/images/paintings is missing"; exit 1; }
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: storefront/dist
       - id: deployment
