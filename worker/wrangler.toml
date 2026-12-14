@@ -28,10 +28,10 @@ SHOP_URL = "https://www.sruthiarts.com"   # links in auction emails (winner pay 
 RESEND_FROM = "Sruthi Arts <hello@sruthiarts.com>"   # sender for order and auction emails; any address on the domain verified in Resend
 # Square card checkout (Canada and US). Switch to "production" once Square has approved the account and the
 # production access token is in place. SQUARE_LOCATION_ID comes from Square Developer → your app → Locations.
-SQUARE_ENV = "sandbox"
+SQUARE_ENV = "production"
 SQUARE_WEBHOOK_URL = "https://sruthiarts-checkout.anilkumardvr.workers.dev/api/square/webhook"
-SQUARE_APP_ID = "sandbox-sq0idb-Mvzw7o7pddEdKRoPAEoElQ"   # public; production: sq0idp-IHQSPNFBFck1zx2BH2N1Jg
-SQUARE_LOCATION_ID = "LHSB7S645JBK7"   # sandbox "Default Test Account"; replace with the production location ID to go live
+SQUARE_APP_ID = "sq0idp-IHQSPNFBFck1zx2BH2N1Jg"   # public (production); sandbox was sandbox-sq0idb-Mvzw7o7pddEdKRoPAEoElQ
+SQUARE_LOCATION_ID = "L16K5YJZ1KBZR"   # production "SruthiArts (Main)", 1009-350 Queens Quay W; sandbox was LHSB7S645JBK7
 # PAYPAL_CLIENT_ID = ""         # public; set here or in the dashboard
 # GITHUB_OAUTH_CLIENT_ID = ""   # public; optional one-click admin login
 

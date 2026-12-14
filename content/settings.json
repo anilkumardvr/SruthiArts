@@ -45,7 +45,6 @@
     "email": "sruthiarts444@gmail.com"
   },
   "square": {
-    "enabled": true,
-    "testOnly": true
+    "enabled": true
   }
 }
