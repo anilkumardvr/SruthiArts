@@ -1,0 +1,19 @@
+{
+  "title": "Wedding",
+  "category": "originals",
+  "image": "images/paintings/wedding-mxnxbqn30.jpg",
+  "images": [
+    "images/paintings/wedding-mxnxbqn30.jpg"
+  ],
+  "alt": "Wedding",
+  "description": "Wedding",
+  "price": 100,
+  "quantity": 1,
+  "status": "available",
+  "date": "2026-12-14T18:48:46",
+  "auction": {
+    "start": 100,
+    "increment": 5,
+    "endsAt": "2026-12-21T23:48:00.000Z"
+  }
+}
