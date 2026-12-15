@@ -292,6 +292,26 @@ function Visitor({ x, s = 1, face = 1, skin = "#f1c7a8", hair = INK, shirt = C.s
   );
 }
 
+// A tiny pastel paint-drop sprite, feet at (x, y). anim picks how it plays: peek (up/left/right), hop, bounce.
+function Drop({ x, y, color, s = 1, anim, delay = 0, dist }: { x: number; y: number; color: string; s?: number; anim: string; delay?: number; dist?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <g className={`drop-${anim}`} style={{ animationDelay: `${delay}s`, ...(dist ? { "--dist": `${dist}px` } : {}) } as React.CSSProperties}>
+        <g className="drop-squash" style={{ animationDelay: `${delay}s` }}>
+          <path d="M0 -20 C3 -15 7 -11.5 7 -7 A7 7 0 0 1 -7 -7 C-7 -11.5 -3 -15 0 -20 Z" fill={color} stroke={INK} strokeWidth=".8" strokeLinejoin="round" />
+          <path d="M-3.6 -11 q1.4 -2.6 3.4 -3.6" fill="none" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" opacity=".8" />
+          <g className="doodle-blink" style={{ animationDelay: `${delay + 0.6}s` }}>
+            <ellipse cx="-2.5" cy="-6.6" rx="1.1" ry="1.45" fill={INK} /><ellipse cx="2.5" cy="-6.6" rx="1.1" ry="1.45" fill={INK} />
+            <circle cx="-2.1" cy="-7.1" r=".4" fill="#fff" /><circle cx="2.9" cy="-7.1" r=".4" fill="#fff" />
+          </g>
+          <circle cx="-4.4" cy="-4" r="1.2" fill={C.rose} opacity=".5" /><circle cx="4.4" cy="-4" r="1.2" fill={C.rose} opacity=".5" />
+          <path d="M-1 -4.2 q1 1 2 0" fill="none" stroke={INK} strokeWidth=".6" strokeLinecap="round" />
+        </g>
+      </g>
+    </g>
+  );
+}
+
 export function FairBackdrop() {
   const flags = Array.from({ length: 42 }, (_, i) => { const x = 150 + i * 22; return { x, y: 26 + 7 * Math.sin(x / 55) }; });
   const flagColors = [C.rose, C.butter, C.mint, C.sky, C.lilac, C.pink];
@@ -320,6 +340,7 @@ export function FairBackdrop() {
       <circle cx="85" cy="64" r="6" fill={C.butter} {...OUT} />
 
       {/* Ice cream shop */}
+      <Drop x={250} y={112} color={C.mint} anim="peek-up" delay={0.5} />
       <Booth x={168} w={124} top={80} label="ICE CREAM" color={C.pink} />
       <Awning x={164} y={62} w={132} h={18} a={C.rose} b="#fff" n={8} />
       <g className="fair-bob">
@@ -360,6 +381,7 @@ export function FairBackdrop() {
       {[428, 446, 464, 482, 500, 516].map((gx, i) => <circle key={i} cx={gx} cy={84.5 - Math.abs(gx - 470) / 18} r="2.4" fill={flagColors[i]} />)}
 
       {/* Cotton candy */}
+      <Drop x={606} y={47} color={C.butter} anim="peek-up" delay={2.6} s={0.9} />
       <path d="M592 112 L592 70" {...OUT} stroke={C.wood} strokeWidth={1.49} />
       <g className="fair-bob" style={{ animationDelay: ".8s" }}>
         <circle cx="584" cy="58" r="10" fill={C.pink} /><circle cx="598" cy="55" r="11" fill={C.pink} /><circle cx="592" cy="46" r="10" fill={C.pink} /><circle cx="603" cy="65" r="8" fill={C.pink} /><circle cx="582" cy="68" r="7" fill={C.pink} />
@@ -386,6 +408,7 @@ export function FairBackdrop() {
             <circle cx={Number(hx) - 9} cy={102} r="4" fill={String(c)} {...OUT} strokeWidth={0.87} />
             <path d={`M${Number(hx) - 6} 113 l-2 6 M${Number(hx) + 6} 113 l2 6`} stroke={INK} strokeWidth="0.87" strokeLinecap="round" />
             <path d={`M${Number(hx) - 7} 99 q2 -3 5 -2`} fill="none" stroke={C.rose} strokeWidth="1.24" strokeLinecap="round" />
+            {i === 1 && <Drop x={Number(hx) + 1} y={104} color={C.butter} anim="bounce" s={0.7} delay={0.3} />}
           </g>
         </g>
       ))}
@@ -402,6 +425,7 @@ export function FairBackdrop() {
       <rect x="872" y="98" width="7" height="10" fill="#fff8c8" {...OUT} strokeWidth={0.68} /><rect x="884" y="98" width="7" height="10" fill="#fff8c8" {...OUT} strokeWidth={0.68} />
 
       {/* Popcorn cart */}
+      <Drop x={984} y={53} color={C.sky} anim="peek-up" delay={4.4} s={0.9} />
       <path d="M928 64 L1002 64 L996 52 L934 52 Z" fill={C.red} {...OUT} />
       <rect x="936" y="64" width="58" height="28" fill="#fff7d6" {...OUT} />
       {[[944, 84], [952, 86], [960, 83], [968, 86], [976, 84], [984, 86], [948, 79], [958, 78], [970, 79], [980, 78]].map(([px, py], i) => <circle key={i} cx={px} cy={py} r="3" fill="#fffdf2" stroke="#e8c26a" strokeWidth="0.62" />)}
@@ -414,6 +438,7 @@ export function FairBackdrop() {
       <circle cx="942" cy="140" r="6" fill={C.cream} {...OUT} /><circle cx="988" cy="140" r="6" fill={C.cream} {...OUT} />
 
       {/* Art Fair tent */}
+      <Drop x={1192} y={138} color={C.pink} anim="peek-right" delay={1.4} />
       <path d="M1125 30 L1125 14" {...OUT} />
       <path className="fair-flag" d="M1125 14 L1142 18 L1125 22 Z" fill={C.berry} {...OUT} strokeWidth={0.74} />
       {Array.from({ length: 8 }, (_, i) => <path key={i} d={`M1125 30 L${1062 + i * 15.75} 82 L${1062 + (i + 1) * 15.75} 82 Z`} fill={i % 2 ? "#fff" : C.lilac} />)}
@@ -424,6 +449,13 @@ export function FairBackdrop() {
       <path d="M1110 104 Q1118 120 1110 146 M1140 104 Q1132 120 1140 146" fill={C.rose} {...OUT} strokeWidth={0.87} />
       <rect x="1090" y="86" width="70" height="14" rx="4" fill="#fff" {...OUT} strokeWidth={0.87} />
       <text x="1125" y="96" textAnchor="middle" fontSize="8.5" fontWeight="600" textLength="54" lengthAdjust="spacingAndGlyphs" fill={C.berry} fontFamily="Jost, system-ui, sans-serif">ART FAIR</text>
+
+      {/* paint-drop sprites hopping along the awnings and bouncing around */}
+      <Drop x={178} y={62} color={C.lilac} anim="hop" dist={104} delay={0} s={0.85} />
+      <Drop x={818} y={68} color={C.rose} anim="hop" dist={80} delay={1.7} s={0.8} />
+      <Drop x={302} y={146} color={C.butter} anim="bounce" delay={0.2} s={0.8} />
+      <Drop x={646} y={146} color={C.sky} anim="bounce" delay={0.9} s={0.75} />
+      <Drop x={430} y={110} color={C.pink} anim="hop" dist={70} delay={3.1} s={0.7} />
 
       {/* kids at the stalls */}
       <Visitor x={178} shirt={C.butter} hair="#6b4231" hold="cone" delay={0.2} />
