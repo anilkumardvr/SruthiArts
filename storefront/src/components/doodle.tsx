@@ -15,6 +15,11 @@ export function ArtistDoodle({ className = "" }: { className?: string }) {
 
       {/* ---------- the artist ---------- */}
       <g className="doodle-artist">
+        {/* long loose hair, falling past her shoulders */}
+        <g className="doodle-hair">
+          <path d="M64 64 C58 94 56 116 63 130 C67 137 74 134 77 127 C79 133 85 133 87 126 L103 126 C105 133 111 133 113 127 C116 134 123 137 127 130 C134 116 132 94 126 64 Z" fill={INK} />
+          <path d="M70 100 q-2 14 1 24 M120 100 q2 14 -1 24 M95 110 q0 8 0 14" fill="none" stroke="#5a3346" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
         {/* legs + shoes */}
         <path d="M87 148 L86 164 M103 148 L104 164" fill="none" {...LINE} />
         <ellipse cx="83" cy="166" rx="6" ry="3.4" fill={INK} />
@@ -43,13 +48,14 @@ export function ArtistDoodle({ className = "" }: { className?: string }) {
         </g>
         {/* head */}
         <g className="doodle-head">
-          <circle cx="95" cy="40" r="11" fill={INK} className="doodle-bun" />
-          <path d="M101 33 L114 20" stroke="#c8927a" strokeWidth="2.6" strokeLinecap="round" />
-          <path d="M113 21 L117 17" stroke="#e0789c" strokeWidth="3.6" strokeLinecap="round" />
           <ellipse cx="95" cy="70" rx="32" ry="31" fill={INK} />
           <circle cx="95" cy="75" r="24" fill="#f6d2bd" {...LINE} />
           <path d="M71 72 C71 52 88 45 99 47 C112 48 121 57 119 72 C113 62 105 59 99 63 C93 57 80 59 71 72 Z" fill={INK} />
-          <circle cx="95" cy="66.5" r="1.7" fill="#a8325e" />
+          <path d="M72 70 C68 82 69 94 73 102 M118 70 C122 82 121 94 117 102" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+          <g transform="translate(114 52)">
+            <circle cx="0" cy="-3.5" r="3" fill="#e0789c" /><circle cx="3.4" cy="-1" r="3" fill="#e0789c" /><circle cx="2" cy="3" r="3" fill="#e0789c" />
+            <circle cx="-2" cy="3" r="3" fill="#e0789c" /><circle cx="-3.4" cy="-1" r="3" fill="#e0789c" /><circle cx="0" cy="0" r="2" fill="#f2b544" />
+          </g>
           <g className="doodle-blink">
             <ellipse cx="86" cy="78" rx="2.6" ry="3.3" fill={INK} />
             <ellipse cx="104" cy="78" rx="2.6" ry="3.3" fill={INK} />
