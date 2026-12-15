@@ -159,9 +159,9 @@ const Legs = ({ legs, stroke = INK, width = 2.4 }: { legs: [number, number, numb
 
 export function DoodleParade() {
   const ref = React.useRef<SVGSVGElement>(null);
-  // Same walking pace on every screen: about 62 px a second, matching their steps.
+  // Same walking pace on every screen: about 52 px a second, matching their steps.
   React.useEffect(() => {
-    const set = () => { if (ref.current) ref.current.style.animationDuration = `${Math.round(((innerWidth + 320) / 62) * 10) / 10}s`; };
+    const set = () => { if (ref.current) ref.current.style.animationDuration = `${Math.round(((innerWidth + 260) / 52) * 10) / 10}s`; };
     set();
     addEventListener("resize", set);
     return () => removeEventListener("resize", set);
@@ -169,7 +169,7 @@ export function DoodleParade() {
   return (
     <div aria-hidden="true" className="parade-strip -mx-4 sm:-mx-8">
       <FairBackdrop />
-      <svg ref={ref} viewBox="0 0 300 86" className="parade" width="300" height="86">
+      <svg ref={ref} viewBox="0 0 300 86" className="parade" width="240" height="69">
         {/* shadows */}
         <ellipse cx="28" cy="80" rx="15" ry="2.6" fill={INK} opacity=".08" />
         <ellipse cx="124" cy="80" rx="22" ry="2.6" fill={INK} opacity=".08" />

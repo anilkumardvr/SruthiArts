@@ -185,7 +185,7 @@ export function Contact() {
   const contact = shop.pages?.contact || {};
   const ref = useReveal<HTMLElement>();
   return (
-    <section ref={ref} id="contact" aria-labelledby="contact-title" className="reveal from-secondary/80 mx-auto mb-10 max-w-[1180px] rounded-[2rem] bg-gradient-to-b to-transparent px-6 py-14 text-center">
+    <section ref={ref} id="contact" aria-labelledby="contact-title" className="reveal from-secondary/80 mx-auto mb-2 max-w-[1180px] rounded-[2rem] bg-gradient-to-b to-transparent px-6 pt-14 pb-6 text-center">
       <SectionTitle id="contact-title">{text(contact.heading, DEFAULT_PAGES.contact.heading)}</SectionTitle>
       <p className="text-muted-foreground mx-auto mt-3 max-w-[48ch]">{text(contact.text, DEFAULT_PAGES.contact.text)}</p>
       {(ig || a.email) && (
