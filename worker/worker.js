@@ -309,6 +309,7 @@ function readDelivery(raw, ship) {
   out.address = { line1: clean(a.line1, 300), line2: clean(a.line2, 300), city: clean(a.city, 120), region: clean(a.region, 300), postal: clean(a.postal, 60).toUpperCase(), country };
   if (!/^[A-Z]{2}$/.test(country)) throw new HttpError(400, "Please choose your country.", "bad_country");
   if (!out.address.line1 || !out.address.city) throw new HttpError(400, "Please enter your street address and city.", "bad_address");
+  if (!out.address.line2) throw new HttpError(400, "Please enter your apartment, suite or unit number.", "bad_unit");
   if (country === "CA" && !/^[A-Z]\d[A-Z] ?\d[A-Z]\d$/.test(out.address.postal)) throw new HttpError(400, "Please enter a valid Canadian postal code, like M5V 2T6.", "bad_postal");
   if (country === "US" && !/^\d{5}(-\d{4})?$/.test(out.address.postal)) throw new HttpError(400, "Please enter a valid ZIP code.", "bad_postal");
   if ((country === "CA" || country === "US") && !/^[A-Z]{2}$/.test(out.address.region)) throw new HttpError(400, country === "CA" ? "Please choose your province." : "Please choose your state.", "bad_region");

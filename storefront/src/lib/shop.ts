@@ -250,6 +250,7 @@ export function validateBuyer(b: Buyer): [keyof Buyer, string] | null {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email.trim())) return ["email", "Please enter a valid email address. Your receipt goes there."];
   if (b.method === "pickup") return b.phone.trim() ? null : ["phone", "Please add a phone number so Sruthi can arrange the pickup."];
   if (!b.line1.trim()) return ["line1", "Please enter your street address."];
+  if (!b.line2.trim()) return ["line2", "Please enter your apartment, suite or unit number."];
   if (!b.city.trim()) return ["city", "Please enter your city."];
   if ((b.country === "CA" || b.country === "US") && !b.region) return ["region", b.country === "CA" ? "Please choose your province." : "Please choose your state."];
   if (b.country === "CA" && !/^[A-Z]\d[A-Z] ?\d[A-Z]\d$/i.test(b.postal.trim())) return ["postal", "Please enter a valid postal code, like M5V 2T6."];
