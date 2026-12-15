@@ -67,17 +67,22 @@ const PEEKS: Record<number, Peek> = {
   4: { side: "right", color: "#c9b6ea", delay: 9.0 },
   1: { side: "top", color: "#a9d3f0", delay: 11.4, at: "62%" },
 };
+// "Potlings": tiny paint-jar creatures brimming with pastel paint, a brush poking out of the top.
 function PaintSprite({ color }: { color: string }) {
   return (
     <svg viewBox="0 0 40 44" className="sprite-body" aria-hidden="true">
-      <path d="M20 3 C24 10 34 17 34 27 A14 14 0 0 1 6 27 C6 17 16 10 20 3 Z" fill={color} stroke="#3b1d2c" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M13 17 q3 -5 7 -7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".75" />
-      <g className="sprite-eyes"><ellipse cx="15" cy="25" rx="2.2" ry="2.8" fill="#3b1d2c" /><ellipse cx="25" cy="25" rx="2.2" ry="2.8" fill="#3b1d2c" />
-        <circle cx="15.8" cy="24" r=".8" fill="#fff" /><circle cx="25.8" cy="24" r=".8" fill="#fff" /></g>
-      <circle cx="11.5" cy="30" r="2.4" fill="#e0789c" opacity=".5" /><circle cx="28.5" cy="30" r="2.4" fill="#e0789c" opacity=".5" />
-      <path d="M18 30 q2 2 4 0" fill="none" stroke="#3b1d2c" strokeWidth="1.3" strokeLinecap="round" />
-      <ellipse cx="7.5" cy="33" rx="3.4" ry="2.8" fill={color} stroke="#3b1d2c" strokeWidth="1.3" />
-      <ellipse cx="32.5" cy="33" rx="3.4" ry="2.8" fill={color} stroke="#3b1d2c" strokeWidth="1.3" />
+      <g className="sprite-brush"><path d="M24 12 L29.6 4.6" stroke="#c8927a" strokeWidth="2.6" strokeLinecap="round" />
+        <path d="M29.4 4.9 L31.4 2.3" stroke={color} strokeWidth="3.6" strokeLinecap="round" /></g>
+      <path d="M7 13 L8.6 36 Q20 41 31.4 36 L33 13 Z" fill="#fff7ee" stroke="#3b1d2c" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M7.9 29 Q20 32 32.1 29 L31.6 35.6 Q20 40.4 8.4 35.6 Z" fill={color} opacity=".55" />
+      <path d="M6 13 q2.5 -5 6.5 -2.6 q3.5 -5 8 -1.4 q4 -4.6 7.4 0 q3.6 -2.6 6.1 3 Q34 16 31 15.4 L31 21 a1.6 1.6 0 0 1 -3.2 0 L27.8 16 Q20 17 12 16 L12 18.5 a1.6 1.6 0 0 1 -3.2 0 L8.8 15.6 Q6 16 6 13 Z" fill={color} stroke="#3b1d2c" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M12 10.8 q2 -2 4.4 -1.6" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" opacity=".8" />
+      <g className="sprite-eyes"><ellipse cx="15.5" cy="24" rx="2" ry="2.5" fill="#3b1d2c" /><ellipse cx="24.5" cy="24" rx="2" ry="2.5" fill="#3b1d2c" />
+        <circle cx="16.2" cy="23.1" r=".75" fill="#fff" /><circle cx="25.2" cy="23.1" r=".75" fill="#fff" /></g>
+      <circle cx="12" cy="27.6" r="2" fill="#e0789c" opacity=".5" /><circle cx="28" cy="27.6" r="2" fill="#e0789c" opacity=".5" />
+      <path d="M18.2 27.4 q1.8 1.8 3.6 0" fill="none" stroke="#3b1d2c" strokeWidth="1.2" strokeLinecap="round" />
+      <ellipse cx="6.4" cy="31" rx="2.8" ry="2.3" fill="#fff7ee" stroke="#3b1d2c" strokeWidth="1.2" />
+      <ellipse cx="33.6" cy="31" rx="2.8" ry="2.3" fill="#fff7ee" stroke="#3b1d2c" strokeWidth="1.2" />
     </svg>
   );
 }

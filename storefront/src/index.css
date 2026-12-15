@@ -377,6 +377,8 @@
   16% { transform: translateX(-12%) rotate(92deg); }
   20%, 100% { transform: translateX(-105%) rotate(90deg); }
 }
+.sprite-brush { transform-box: fill-box; transform-origin: 0% 100%; animation: sprite-brush 1.2s ease-in-out infinite; }
+@keyframes sprite-brush { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg); } }
 .sprite-eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: sprite-blink 12s var(--pd) infinite both; }
 @keyframes sprite-blink { 0%, 10% { transform: scaleY(1); } 11% { transform: scaleY(0.1); } 12%, 100% { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .peek { display: none; } }
