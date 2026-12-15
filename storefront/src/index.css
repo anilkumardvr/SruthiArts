@@ -119,5 +119,38 @@
   .fade-img { transition: none; }
 }
 
+/* ---------- Live auction cards ----------
+   A slowly turning rose-gold ring, a soft breathing glow, the painting drifting gently with a light sheen passing
+   over it, sparkles, a gavel that taps, a shine across "Place bid", and the price jumping when someone bids. */
+@property --ring-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes ring-turn { to { --ring-turn: 360deg; } }
+@keyframes breathe { 0%, 100% { box-shadow: 0 6px 22px -10px rgba(168, 50, 94, 0.28); } 50% { box-shadow: 0 14px 40px -10px rgba(224, 120, 156, 0.55); } }
+.auction-live { position: relative; isolation: isolate; border-color: transparent; animation: card-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both, breathe 3.6s ease-in-out 0.6s infinite; animation-delay: calc(var(--i) * 45ms), 0.6s; }
+.auction-live::before {
+  content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; padding: 2px;
+  background: conic-gradient(from var(--ring-turn), var(--rosegold), var(--rose), #f8dccd, var(--primary), var(--rosegold));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: ring-turn 6s linear infinite;
+}
+@keyframes drift { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.1) translate(-2%, -1.5%); } }
+.auction-drift { animation: drift 16s ease-in-out infinite alternate; }
+@keyframes sheen { 0%, 62% { transform: translateX(-120%) skewX(-18deg); } 100% { transform: translateX(260%) skewX(-18deg); } }
+.auction-sheen { position: absolute; inset: 0 auto 0 0; width: 40%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent); animation: sheen 5.5s ease-in-out infinite; }
+@keyframes gavel-tap { 0%, 78%, 100% { transform: rotate(0); } 84% { transform: rotate(-28deg); } 90% { transform: rotate(6deg); } 95% { transform: rotate(-4deg); } }
+.gavel-tap { transform-origin: 80% 80%; animation: gavel-tap 3.2s ease-in-out infinite; }
+@keyframes btn-shine { 0%, 70% { transform: translateX(-130%) skewX(-20deg); } 100% { transform: translateX(330%) skewX(-20deg); } }
+.btn-shine { position: relative; overflow: hidden; }
+.btn-shine::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 35%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); animation: btn-shine 3.8s ease-in-out infinite; }
+@keyframes price-pop { 0% { transform: scale(1); color: var(--primary); } 35% { transform: scale(1.22); color: var(--rose); } 100% { transform: scale(1); color: var(--primary); } }
+.price-pop { display: inline-block; transform-origin: left center; animation: price-pop 0.7s cubic-bezier(0.34, 1.4, 0.64, 1); }
+@keyframes float-up { 0% { opacity: 0; transform: translateY(6px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px); } }
+.float-up { animation: float-up 1.8s ease-out forwards; }
+@keyframes urgent { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.urgent { animation: urgent 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .auction-live, .auction-live::before, .auction-drift, .auction-sheen, .gavel-tap, .btn-shine::after, .price-pop, .float-up, .urgent { animation: none !important; }
+  .auction-sheen, .btn-shine::after, .float-up { display: none; }
+}
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

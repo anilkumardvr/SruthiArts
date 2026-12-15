@@ -54,6 +54,22 @@ function StatusBadge({ st, now }: { st: AuctionState; now: number }) {
   );
 }
 
+// The price on a card: jumps and shows "+$X" when a new bid comes in (not on first load).
+function LivePrice({ value, text, money }: { value: number; text: string; money: (n: number) => string }) {
+  const prev = React.useRef(value);
+  const [bump, setBump] = React.useState<{ n: number; up: number } | null>(null);
+  React.useEffect(() => {
+    if (value > prev.current) setBump((b) => ({ n: (b?.n || 0) + 1, up: value - prev.current }));
+    prev.current = value;
+  }, [value]);
+  return (
+    <span className="relative inline-block">
+      <span key={bump?.n || 0} className={cn(bump && "price-pop")}>{text}</span>
+      {bump && <span key={`up${bump.n}`} className="float-up bg-primary text-primary-foreground absolute -top-1 left-full ml-2 rounded-full px-2 py-0.5 font-sans text-[11px] font-medium whitespace-nowrap">+{money(bump.up)}</span>}
+    </span>
+  );
+}
+
 // ---------- Bid dialog ----------
 function BidPanel({ p, st, now, onState }: { p: Painting; st: AuctionState; now: number; onState: (s: AuctionState) => void }) {
   const { shop, money } = useStore();
@@ -263,7 +279,7 @@ export function Auctions() {
     <section ref={sectionRef} id="auctions" aria-labelledby="auctions-title" className="mx-auto max-w-[1180px] scroll-mt-16 py-6">
       <div className="mb-6 flex items-end justify-between gap-4">
         <div>
-          <h2 id="auctions-title" className="flex items-center gap-3 text-[2.2rem] leading-none">Auctions <Gavel className="text-primary size-7" strokeWidth={1.5} /></h2>
+          <h2 id="auctions-title" className="flex items-center gap-3 text-[2.2rem] leading-none">Auctions <Gavel className="text-primary gavel-tap size-7" strokeWidth={1.5} /></h2>
           <p className="text-muted-foreground mt-2 text-sm">One-of-a-kind pieces, sold to the highest bidder. Bids update live.</p>
         </div>
       </div>
@@ -272,9 +288,15 @@ export function Auctions() {
           const left = Date.parse(st.endsAt) - now;
           const live = st.status === "live";
           return (
-            <li key={p.id} className="card-in bg-card flex flex-col overflow-hidden rounded-3xl border shadow-sm" style={{ "--i": i } as React.CSSProperties} data-auction={p.id}>
-              <button type="button" className="group relative block text-left" onClick={() => setOpenId(p.id)} aria-label={`${p.title}: ${live ? "place a bid" : "see the result"}`}>
-                <FadeImage src={p.image} alt={p.alt || p.title} className={cn("aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]", !live && "saturate-[.7]")} />
+            <li key={p.id} className={cn("bg-card flex flex-col overflow-hidden rounded-3xl border shadow-sm", live ? "auction-live" : "card-in")} style={{ "--i": i } as React.CSSProperties} data-auction={p.id}>
+              <button type="button" className="group relative block overflow-hidden text-left" onClick={() => setOpenId(p.id)} aria-label={`${p.title}: ${live ? "place a bid" : "see the result"}`}>
+                <FadeImage src={p.image} alt={p.alt || p.title} className={cn("aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]", live ? "auction-drift" : "saturate-[.7]")} />
+                {live && <>
+                  <span aria-hidden="true" className="auction-sheen" />
+                  <span aria-hidden="true" className="sparkle" style={{ top: "18%", right: "14%", animationDelay: "0s" }} />
+                  <span aria-hidden="true" className="sparkle" style={{ top: "62%", right: "26%", animationDelay: "1.1s" }} />
+                  <span aria-hidden="true" className="sparkle" style={{ top: "38%", left: "18%", animationDelay: "2.2s" }} />
+                </>}
                 <span className="absolute top-3 left-3"><StatusBadge st={st} now={now} /></span>
               </button>
               <div className="flex flex-1 flex-col gap-3 p-5">
@@ -285,15 +307,15 @@ export function Auctions() {
                 <div className="flex items-end justify-between gap-3">
                   <div>
                     <p className="text-muted-foreground text-xs">{!live ? (st.status === "won" ? "Sold for" : "Highest bid") : st.high == null ? "Starting bid" : "Current bid"}</p>
-                    <p className="font-display text-primary text-2xl" data-testid="current-bid">{st.status === "ended" && st.high == null ? "—" : money(st.high ?? st.start)}</p>
+                    <p className="font-display text-primary text-2xl" data-testid="current-bid">{st.status === "ended" && st.high == null ? "—" : live ? <LivePrice value={st.high ?? st.start} text={money(st.high ?? st.start)} money={money} /> : money(st.high ?? st.start)}</p>
                     <p className="text-muted-foreground text-xs">{st.count} bid{st.count === 1 ? "" : "s"}{st.leader && live ? ` · ${st.leader}` : ""}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-muted-foreground flex items-center justify-end gap-1 text-xs"><Clock className="size-3" />{live ? "Ends in" : st.status === "won" ? "Sold at auction" : "Ended"}</p>
-                    <p className={cn("font-medium tabular-nums", live && left < 120000 && "text-destructive")} data-testid="countdown">{live ? countdown(left) : new Date(st.endsAt).toLocaleDateString()}</p>
+                    <p className={cn("font-medium tabular-nums", live && left < 3600000 && "text-destructive", live && left < 600000 && "urgent")} data-testid="countdown">{live ? countdown(left) : new Date(st.endsAt).toLocaleDateString()}</p>
                   </div>
                 </div>
-                <Button className="mt-auto w-full" variant={live ? "default" : "outline"} onClick={() => setOpenId(p.id)}>{live ? <><Gavel /> Place bid</> : "See bids"}</Button>
+                <Button className={cn("mt-auto w-full", live && "btn-shine")} variant={live ? "default" : "outline"} onClick={() => setOpenId(p.id)}>{live ? <><Gavel /> Place bid</> : "See bids"}</Button>
               </div>
             </li>
           );
