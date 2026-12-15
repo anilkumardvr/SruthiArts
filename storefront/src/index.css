@@ -185,5 +185,49 @@
   .tilt { transform: none !important; }
 }
 
+/* ---------- Auction cards, round 3 ---------- */
+/* A bright comet racing around the rose-gold ring. */
+@keyframes comet-turn { to { --comet-turn: 360deg; } }
+@property --comet-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.auction-live::after {
+  content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit; padding: 2.5px;
+  background: conic-gradient(from var(--comet-turn), transparent 0 82%, rgba(255, 255, 255, 0) 84%, #fff3ea 93%, var(--rose) 97%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  filter: drop-shadow(0 0 4px var(--rose)); animation: comet-turn 3.2s linear infinite;
+}
+/* "LIVE AUCTION" ribbon across the corner of the painting. */
+@keyframes ribbon-flow { to { background-position: 200% 0; } }
+.auction-ribbon { position: absolute; top: 30px; right: -42px; z-index: 2; width: 170px; transform: rotate(45deg); padding: 4px 0; text-align: center; font-size: 10px; font-weight: 600; letter-spacing: 0.18em; color: #fff; text-transform: uppercase;
+  background: linear-gradient(90deg, var(--primary), var(--rose), #e9a98b, var(--rose), var(--primary)); background-size: 200% 100%; animation: ribbon-flow 3s linear infinite; box-shadow: 0 4px 14px -4px rgba(168, 50, 94, 0.6); }
+/* A soft aurora moving behind the card's text. */
+@keyframes aurora { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+.auction-aurora { background: linear-gradient(120deg, rgba(255, 240, 245, 0.9), rgba(253, 226, 236, 0.9), rgba(255, 244, 236, 0.9), rgba(252, 232, 242, 0.9)); background-size: 300% 300%; animation: aurora 9s ease-in-out infinite; }
+/* The painting shifts gently against the tilt, for depth. */
+.auction-parallax { transform: translate(var(--px, 0), var(--py, 0)); transition: transform 0.3s ease-out; }
+/* Title letters bob one after another every few seconds. */
+@keyframes letter-bob { 0%, 70%, 100% { transform: none; color: inherit; } 78% { transform: translateY(-5px); color: var(--primary); } 86% { transform: translateY(1px); } }
+.title-wave > span { display: inline-block; white-space: pre; animation: letter-bob 5s ease-in-out infinite; animation-delay: calc(var(--k) * 55ms + 1.2s); }
+/* Live badge beats like a heart. */
+@keyframes heartbeat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.12); } 28% { transform: scale(1); } 42% { transform: scale(1.08); } 70% { transform: scale(1); } }
+.heartbeat { display: inline-flex; animation: heartbeat 1.6s ease-in-out infinite; }
+/* Clock hand ticks round. */
+@keyframes clock-tick { to { transform: rotate(360deg); } }
+.clock-tick { animation: clock-tick 12s steps(12) infinite; }
+/* Radar rings pulse out from "Place bid". */
+@keyframes radar { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.12, 1.6); opacity: 0; } }
+.radar { position: relative; display: block; }
+.radar::before, .radar::after { content: ""; position: absolute; inset: 0; border-radius: 999px; border: 2px solid var(--rose); pointer-events: none; animation: radar 2.4s ease-out infinite; }
+.radar::after { animation-delay: 1.2s; }
+/* A new bid: the card flashes rose and gives a little shake; hearts float up from the price. */
+@keyframes bid-flash { 0% { box-shadow: 0 0 0 0 rgba(224, 120, 156, 0.9); transform: translateX(0); } 15% { transform: translateX(-4px) rotate(-0.6deg); } 30% { transform: translateX(4px) rotate(0.6deg); } 45% { transform: translateX(-2px); } 60% { transform: none; } 100% { box-shadow: 0 0 0 22px rgba(224, 120, 156, 0); } }
+.bid-flash { animation: bid-flash 0.9s ease-out !important; }
+@keyframes heart-up { 0% { opacity: 0; transform: translate(0, 0) scale(0.5); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--hx), -70px) scale(1.2) rotate(var(--hr)); } }
+.heart-up { position: absolute; left: 30%; bottom: 60%; color: var(--rose); font-size: 16px; pointer-events: none; animation: heart-up 1.6s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .auction-live::after, .auction-ribbon, .auction-aurora, .title-wave > span, .heartbeat, .clock-tick, .radar::before, .radar::after, .bid-flash, .heart-up { animation: none !important; }
+  .auction-live::after, .radar::before, .radar::after, .heart-up { display: none; }
+  .auction-parallax { transform: none !important; }
+}
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

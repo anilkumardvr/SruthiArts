@@ -47,7 +47,7 @@ function StatusBadge({ st, now }: { st: AuctionState; now: number }) {
   if (st.status === "ended") return <Badge variant="muted">Ended</Badge>;
   const left = Date.parse(st.endsAt) - now;
   return (
-    <Badge variant={left < 120000 ? "destructive" : "success"} className="gap-1.5">
+    <Badge variant={left < 120000 ? "destructive" : "success"} className="heartbeat gap-1.5">
       <span className="relative flex size-1.5"><span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-60" /><span className="relative inline-flex size-1.5 rounded-full bg-current" /></span>
       Live
     </Badge>
@@ -57,18 +57,40 @@ function StatusBadge({ st, now }: { st: AuctionState; now: number }) {
 // The price on a card: jumps and shows "+$X" when a new bid comes in (not on first load).
 function LivePrice({ value, text, money }: { value: number; text: string; money: (n: number) => string }) {
   const prev = React.useRef(value);
+  const box = React.useRef<HTMLSpanElement>(null);
   const [bump, setBump] = React.useState<{ n: number; up: number } | null>(null);
+  const [shown, setShown] = React.useState<number | null>(null); // counting up from the old price
   React.useEffect(() => {
-    if (value > prev.current) setBump((b) => ({ n: (b?.n || 0) + 1, up: value - prev.current }));
+    const from = prev.current;
     prev.current = value;
+    if (value <= from) return;
+    setBump((b) => ({ n: (b?.n || 0) + 1, up: value - from }));
+    // The whole card flashes and shakes once.
+    const card = box.current?.closest("li");
+    if (card && !reduceMotion()) { card.classList.remove("bid-flash"); void card.offsetWidth; card.classList.add("bid-flash"); setTimeout(() => card.classList.remove("bid-flash"), 950); }
+    if (reduceMotion()) return;
+    let raf = 0; const t0 = performance.now(), dur = 900;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      setShown(k < 1 ? Math.round(from + (value - from) * e) : null);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
   }, [value]);
   return (
-    <span className="relative inline-block">
-      <span key={bump?.n || 0} className={cn(bump && "price-pop")}>{text}</span>
+    <span ref={box} className="relative inline-block">
+      <span key={bump?.n || 0} className={cn(bump && "price-pop")}>{shown == null ? text : money(shown)}</span>
       {bump && <span key={`up${bump.n}`} className="float-up bg-primary text-primary-foreground absolute -top-1 left-full ml-2 rounded-full px-2 py-0.5 font-sans text-[11px] font-medium whitespace-nowrap">+{money(bump.up)}</span>}
+      {bump && [0, 1, 2, 3].map((h) => <span key={`h${bump.n}-${h}`} aria-hidden="true" className="heart-up" style={{ "--hx": `${(h - 1.5) * 18}px`, "--hr": `${(h - 1.5) * 14}deg`, animationDelay: `${h * 120}ms` } as React.CSSProperties}>♥</span>)}
     </span>
   );
 }
+
+// The title, one letter at a time, so the letters can bob in a wave.
+const WaveTitle = ({ text }: { text: string }) => (
+  <><span className="sr-only">{text}</span><span className="title-wave" aria-hidden="true">{[...text].map((ch, k) => <span key={k} style={{ "--k": k } as React.CSSProperties}>{ch}</span>)}</span></>
+);
 
 // Tilts a card toward the mouse (not on touch screens or with reduced motion).
 function tiltHandlers() {
@@ -81,10 +103,11 @@ function tiltHandlers() {
       el.style.setProperty("--ry", `${(x - 0.5) * 9}deg`); el.style.setProperty("--rx", `${(0.5 - y) * 7}deg`);
       el.style.setProperty("--gx", `${x * 100}%`); el.style.setProperty("--gy", `${y * 100}%`);
       el.style.setProperty("--glare", "1"); el.style.setProperty("--lift", "-6px");
+      el.style.setProperty("--px", `${(0.5 - x) * 14}px`); el.style.setProperty("--py", `${(0.5 - y) * 10}px`);
     },
     onPointerLeave: (e: React.PointerEvent<HTMLElement>) => {
       const el = e.currentTarget;
-      ["--ry", "--rx", "--glare", "--lift"].forEach((k) => el.style.removeProperty(k));
+      ["--ry", "--rx", "--glare", "--lift", "--px", "--py"].forEach((k) => el.style.removeProperty(k));
     },
   };
 }
@@ -335,8 +358,11 @@ export function Auctions() {
             <li key={p.id} className={cn("bg-card flex flex-col overflow-hidden rounded-3xl border shadow-sm", live ? "auction-live tilt" : "card-in")} style={{ "--i": i } as React.CSSProperties} data-auction={p.id} {...(live ? tiltHandlers() : {})}>
               {live && <span aria-hidden="true" className="tilt-glare" />}
               <button type="button" className="group relative block overflow-hidden text-left" onClick={() => setOpenId(p.id)} aria-label={`${p.title}: ${live ? "place a bid" : "see the result"}`}>
-                <FadeImage src={p.image} alt={p.alt || p.title} className={cn("aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]", live ? "auction-drift" : "saturate-[.7]")} />
+                {live
+                  ? <div className="auction-parallax scale-[1.06]"><FadeImage src={p.image} alt={p.alt || p.title} className="auction-drift aspect-[4/3] w-full object-cover" /></div>
+                  : <FadeImage src={p.image} alt={p.alt || p.title} className="aspect-[4/3] w-full object-cover saturate-[.7] transition duration-500 group-hover:scale-[1.02]" />}
                 {live && <>
+                  <span aria-hidden="true" className="auction-ribbon">Live auction</span>
                   <span aria-hidden="true" className="auction-sheen" />
                   <span aria-hidden="true" className="sparkle" style={{ top: "18%", right: "14%", animationDelay: "0s" }} />
                   <span aria-hidden="true" className="sparkle" style={{ top: "62%", right: "26%", animationDelay: "1.1s" }} />
@@ -344,9 +370,9 @@ export function Auctions() {
                 </>}
                 <span className="absolute top-3 left-3"><StatusBadge st={st} now={now} /></span>
               </button>
-              <div className="flex flex-1 flex-col gap-3 p-5">
+              <div className={cn("flex flex-1 flex-col gap-3 p-5", live && "auction-aurora")}>
                 <div>
-                  <h3 className="font-display text-xl leading-snug">{p.title}</h3>
+                  <h3 className="font-display text-xl leading-snug">{live ? <WaveTitle text={p.title} /> : p.title}</h3>
                   <p className="text-muted-foreground text-[13px]">{spec(p)}</p>
                 </div>
                 <div className="flex items-end justify-between gap-3">
@@ -356,12 +382,12 @@ export function Auctions() {
                     <p className="text-muted-foreground text-xs">{live && st.count >= 3 && <span className="text-primary mr-1 font-medium"><span className="flicker" aria-hidden="true">🔥</span> Hot · </span>}{st.count} bid{st.count === 1 ? "" : "s"}{st.leader && live ? ` · ${st.leader}` : ""}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-muted-foreground flex items-center justify-end gap-1 text-xs"><Clock className="size-3" />{live ? "Ends in" : st.status === "won" ? "Sold at auction" : "Ended"}</p>
+                    <p className="text-muted-foreground flex items-center justify-end gap-1 text-xs"><Clock className={cn("size-3", live && "clock-tick")} />{live ? "Ends in" : st.status === "won" ? "Sold at auction" : "Ended"}</p>
                     <p className={cn("font-medium tabular-nums", live && left < 3600000 && "text-destructive", live && left < 600000 && "urgent")} data-testid="countdown">{live ? <span key={countdown(left)} className={cn(left < 86400000 && "tick-slide")}>{countdown(left)}</span> : new Date(st.endsAt).toLocaleDateString()}</p>
                   </div>
                 </div>
                 {live && left < 86400000 && left > 0 && <div className="time-bar" role="presentation"><span style={{ width: `${Math.max(2, (left / 86400000) * 100)}%` }} /></div>}
-                <Button className={cn("mt-auto w-full", live && "btn-shine")} variant={live ? "default" : "outline"} onClick={(e) => { if (live && !reduceMotion()) { confetti(e); setTimeout(() => setOpenId(p.id), 380); } else setOpenId(p.id); }}>{live ? <><Gavel /> Place bid</> : "See bids"}</Button>
+                <div className={cn("mt-auto", live && "radar rounded-full")}><Button className={cn("w-full", live && "btn-shine")} variant={live ? "default" : "outline"} onClick={(e) => { if (live && !reduceMotion()) { confetti(e); setTimeout(() => setOpenId(p.id), 380); } else setOpenId(p.id); }}>{live ? <><Gavel /> Place bid</> : "See bids"}</Button></div>
               </div>
             </li>
           );
