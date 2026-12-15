@@ -261,6 +261,36 @@ function Booth({ x, w, top, label, color }: { x: number; w: number; top: number;
   );
 }
 
+// A tiny fair-goer. Feet at (x, 146); kids are small, grown-ups a bit taller.
+type Holding = "cone" | "balloon" | "candy" | "popcorn" | "cup" | "wave" | "point" | undefined;
+function Visitor({ x, s = 1, face = 1, skin = "#f1c7a8", hair = INK, shirt = C.sky, pants = INK, tail = false, hold, anim = "fair-idle", delay = 0 }:
+  { x: number; s?: number; face?: 1 | -1; skin?: string; hair?: string; shirt?: string; pants?: string; tail?: boolean; hold?: Holding; anim?: string; delay?: number }) {
+  const o = { stroke: INK, strokeWidth: 0.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+  return (
+    <g transform={`translate(${x} 146) scale(${s * face} ${s})`}>
+      <g className={anim} style={{ animationDelay: `${delay}s` }}>
+        <path d="M-1.8 -7 L-1.9 0 M1.8 -7 L1.9 0" stroke={pants} strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M-4 -6.5 L-3.4 -14.5 Q0 -16.5 3.4 -14.5 L4 -6.5 Z" fill={shirt} {...o} />
+        {/* arms and what they're holding (drawn facing right; mirrored by face) */}
+        {hold === "wave" ? <path className="fair-wave" d="M3 -13 L6.5 -19" stroke={skin} strokeWidth="1.5" strokeLinecap="round" />
+          : hold === "point" ? <path d="M3 -13 L7 -18.5" stroke={skin} strokeWidth="1.5" strokeLinecap="round" />
+            : <path d="M3 -13 L6 -10" stroke={skin} strokeWidth="1.5" strokeLinecap="round" />}
+        <path d="M-3 -13 L-4.6 -9" stroke={skin} strokeWidth="1.5" strokeLinecap="round" />
+        {hold === "cone" && <g><path d="M5 -11 L8 -11 L6.5 -7.5 Z" fill="#e8b878" {...o} strokeWidth={0.6} /><circle cx="6.5" cy="-12.3" r="2" fill={C.pink} {...o} strokeWidth={0.6} /></g>}
+        {hold === "candy" && <g><path d="M6.5 -10 L6.5 -14" stroke={C.wood} strokeWidth=".8" /><circle cx="6.5" cy="-16" r="3" fill={C.pink} {...o} strokeWidth={0.6} /></g>}
+        {hold === "popcorn" && <g><path d="M4.8 -12 L8.4 -12 L7.8 -7.5 L5.4 -7.5 Z" fill="#fff" {...o} strokeWidth={0.6} /><path d="M5.6 -12 L5.9 -7.5 M7.6 -12 L7.3 -7.5" stroke={C.red} strokeWidth=".8" /><circle cx="5.8" cy="-12.6" r="1" fill="#fffdf2" /><circle cx="7.4" cy="-12.8" r="1" fill="#fffdf2" /></g>}
+        {hold === "cup" && <g><rect x="5.2" y="-12.5" width="2.8" height="3.6" fill="#ffe46b" {...o} strokeWidth={0.6} /><path d="M7.2 -12.5 L8.4 -15" stroke={C.rose} strokeWidth=".6" /></g>}
+        {hold === "balloon" && <g className="fair-balloon"><path d="M6 -10 Q8 -18 7 -27" stroke={INK} strokeOpacity=".5" strokeWidth=".5" fill="none" /><ellipse cx="7" cy="-31" rx="3.6" ry="4.4" fill={C.red} {...o} strokeWidth={0.6} /></g>}
+        <circle cx="0" cy="-19.5" r="4.6" fill={skin} {...o} />
+        <path d="M-4.8 -19.2 C-5.2 -25 4.6 -26 4.9 -20.4 C3 -22.4 0 -22.6 -1.4 -21.4 C-2.6 -21.8 -3.8 -21 -4.8 -19.2 Z" fill={hair} />
+        {tail && <path d="M-4.4 -20 q-3 2 -1.6 6" stroke={hair} strokeWidth="1.8" fill="none" strokeLinecap="round" />}
+        <circle cx="2" cy="-19.6" r=".7" fill={INK} />
+        <circle cx="2.4" cy="-17.6" r="1" fill={C.rose} opacity=".45" />
+      </g>
+    </g>
+  );
+}
+
 export function FairBackdrop() {
   const flags = Array.from({ length: 42 }, (_, i) => { const x = 150 + i * 22; return { x, y: 26 + 7 * Math.sin(x / 55) }; });
   const flagColors = [C.rose, C.butter, C.mint, C.sky, C.lilac, C.pink];
@@ -393,6 +423,28 @@ export function FairBackdrop() {
       <path d="M1110 104 Q1118 120 1110 146 M1140 104 Q1132 120 1140 146" fill={C.rose} {...OUT} strokeWidth={0.87} />
       <rect x="1090" y="86" width="70" height="14" rx="4" fill="#fff" {...OUT} strokeWidth={0.87} />
       <text x="1125" y="96" textAnchor="middle" fontSize="8.5" fontWeight="600" textLength="54" lengthAdjust="spacingAndGlyphs" fill={C.berry} fontFamily="Jost, system-ui, sans-serif">ART FAIR</text>
+
+      {/* kids at the stalls */}
+      <Visitor x={178} shirt={C.butter} hair="#6b4231" hold="cone" delay={0.2} />
+      <Visitor x={192} shirt={C.lilac} tail hold="cone" face={-1} delay={0.9} />
+      <Visitor x={282} shirt={C.mint} hold="point" anim="fair-hop" delay={0.4} />
+      <Visitor x={392} shirt={C.rose} tail hold="balloon" face={-1} delay={0.6} />
+      <Visitor x={546} shirt={C.sky} hair="#8a5a3c" hold="candy" delay={1.1} />
+      <Visitor x={800} shirt={C.butter} tail hold="wave" face={-1} anim="fair-hop" delay={0.2} />
+      <Visitor x={889} shirt={C.mint} hold="cup" delay={0.7} />
+      <Visitor x={901} shirt={C.pink} hair="#6b4231" tail hold="cup" face={-1} delay={1.4} />
+      <Visitor x={920} shirt={C.lilac} hold="popcorn" delay={0.3} />
+
+      {/* the queue for the Art Fair */}
+      <path d="M1004 146 L1004 133 M1062 146 L1062 133" stroke={C.wood} strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="1004" cy="132.5" r="1.6" fill={C.butter} stroke={INK} strokeWidth=".6" /><circle cx="1062" cy="132.5" r="1.6" fill={C.butter} stroke={INK} strokeWidth=".6" />
+      <path d="M1004 135 Q1033 142 1062 135" fill="none" stroke={C.berry} strokeWidth="1.1" />
+      <Visitor x={1012} s={1.2} shirt={C.sky} hair="#6b4231" delay={0.1} />
+      <Visitor x={1024} s={1.25} shirt={C.rose} tail hold="wave" delay={0.8} />
+      <Visitor x={1036} s={0.85} shirt={C.butter} hold="balloon" anim="fair-hop" delay={0.5} />
+      <Visitor x={1047} s={1.2} shirt={C.mint} hair="#8a5a3c" tail delay={1.2} />
+      <Visitor x={1058} s={1.15} shirt={C.lilac} hold="popcorn" delay={0.4} />
+      <text x="1033" y="106" textAnchor="middle" fontSize="6" fill={C.berry} fontFamily="Jost, system-ui, sans-serif" className="fair-bob">♥ queue ♥</text>
 
       {/* ground */}
       <path d="M0 146.5 L1200 146.5" stroke={INK} strokeOpacity=".22" strokeWidth="0.93" />

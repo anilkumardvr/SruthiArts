@@ -308,6 +308,7 @@
 @keyframes fair-spin { to { transform: rotate(360deg); } }
 @keyframes fair-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 .fair-bulb { animation: fair-twinkle 1.5s ease-in-out infinite; }
+.fair-idle, .fair-hop, .fair-wave,
 .fair-flag, .fair-bob, .fair-balloon, .fair-up, .fair-down, .fair-pop { transform-box: fill-box; }
 @keyframes fair-flag { 0%, 100% { transform: skewY(0) rotate(0); } 50% { transform: skewY(6deg) rotate(3deg); } }
 .fair-flag { transform-origin: 0% 0%; animation: fair-flag 2.2s ease-in-out infinite; }
@@ -320,6 +321,12 @@
 .fair-down { animation: fair-updown 2.4s ease-in-out -1.2s infinite; }
 @keyframes fair-pop { 0%, 60%, 100% { transform: translateY(0); opacity: 0; } 70% { opacity: 1; } 80% { transform: translateY(-9px); opacity: 1; } 95% { transform: translateY(0); opacity: 0.6; } }
 .fair-pop { animation: fair-pop 1.8s ease-out infinite; }
+@keyframes fair-idle { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-0.8px) rotate(1.5deg); } }
+.fair-idle { transform-origin: 50% 100%; animation: fair-idle 2.4s ease-in-out infinite; }
+@keyframes fair-hop { 0%, 70%, 100% { transform: translateY(0); } 78% { transform: translateY(-4px); } 86% { transform: translateY(0); } 92% { transform: translateY(-2px); } }
+.fair-hop { transform-origin: 50% 100%; animation: fair-hop 2.2s ease-in-out infinite; }
+@keyframes fair-wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-30deg); } }
+.fair-wave { transform-origin: 0% 100%; animation: fair-wave 0.6s ease-in-out infinite; }
 @keyframes fair-cloud { from { transform: translateX(-40px); } to { transform: translateX(40px); } }
 .fair-cloud { animation: fair-cloud 18s ease-in-out infinite alternate; }
 
