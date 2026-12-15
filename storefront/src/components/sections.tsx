@@ -58,10 +58,41 @@ export function SiteHeader() {
 }
 
 // Headline words rise in one by one.
+// Little paint-drop sprites that play peekaboo from behind some of the headline words.
+type Peek = { side: "top" | "right"; color: string; delay: number; at?: string };
+const PEEKS: Record<number, Peek> = {
+  0: { side: "top", color: "#e0789c", delay: 1.6, at: "30%" },
+  2: { side: "right", color: "#a8dcc5", delay: 4.2 },
+  3: { side: "top", color: "#f8dc8a", delay: 6.6, at: "58%" },
+  4: { side: "right", color: "#c9b6ea", delay: 9.0 },
+  1: { side: "top", color: "#a9d3f0", delay: 11.4, at: "62%" },
+};
+function PaintSprite({ color }: { color: string }) {
+  return (
+    <svg viewBox="0 0 40 44" className="sprite-body" aria-hidden="true">
+      <path d="M20 3 C24 10 34 17 34 27 A14 14 0 0 1 6 27 C6 17 16 10 20 3 Z" fill={color} stroke="#3b1d2c" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M13 17 q3 -5 7 -7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".75" />
+      <g className="sprite-eyes"><ellipse cx="15" cy="25" rx="2.2" ry="2.8" fill="#3b1d2c" /><ellipse cx="25" cy="25" rx="2.2" ry="2.8" fill="#3b1d2c" />
+        <circle cx="15.8" cy="24" r=".8" fill="#fff" /><circle cx="25.8" cy="24" r=".8" fill="#fff" /></g>
+      <circle cx="11.5" cy="30" r="2.4" fill="#e0789c" opacity=".5" /><circle cx="28.5" cy="30" r="2.4" fill="#e0789c" opacity=".5" />
+      <path d="M18 30 q2 2 4 0" fill="none" stroke="#3b1d2c" strokeWidth="1.3" strokeLinecap="round" />
+      <ellipse cx="7.5" cy="33" rx="3.4" ry="2.8" fill={color} stroke="#3b1d2c" strokeWidth="1.3" />
+      <ellipse cx="32.5" cy="33" rx="3.4" ry="2.8" fill={color} stroke="#3b1d2c" strokeWidth="1.3" />
+    </svg>
+  );
+}
+function PeekABoo({ p }: { p: Peek }) {
+  return (
+    <span aria-hidden="true" className={`peek peek-${p.side}`} style={{ "--pd": `${p.delay}s`, ...(p.at ? { left: p.at } : {}) } as React.CSSProperties}>
+      <span className="peek-sprite"><PaintSprite color={p.color} /></span>
+    </span>
+  );
+}
+
 function Rise({ words, start }: { words: string; start: number }) {
   if (reduceMotion()) return <>{words}</>;
   const list = words.trim().split(/\s+/);
-  return <>{list.map((w, i) => <React.Fragment key={i}><span className="rise-word" style={{ "--d": start + i } as React.CSSProperties}>{w}</span>{i < list.length - 1 ? " " : ""}</React.Fragment>)}</>;
+  return <>{list.map((w, i) => <React.Fragment key={i}><span className="rise-word relative" style={{ "--d": start + i } as React.CSSProperties}>{w}{PEEKS[start + i] && <PeekABoo p={PEEKS[start + i]} />}</span>{i < list.length - 1 ? " " : ""}</React.Fragment>)}</>;
 }
 
 export function Hero() {

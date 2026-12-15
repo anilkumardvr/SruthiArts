@@ -339,5 +339,36 @@
   .parade { left: 50%; transform: translateX(-50%); }
 }
 
+/* ---------- Peekaboo paint sprites in the headline ----------
+   Each sprite hides behind a word and every ~12s peeks out over its top edge (or round its right side), blinks,
+   wiggles, and ducks back down. The window clips the sprite so it looks like it's behind the letters. */
+.peek { position: absolute; overflow: hidden; pointer-events: none; font-style: normal; }
+.peek-top { bottom: 80%; width: 0.74em; height: 0.64em; transform: translateX(-50%); }
+.peek-right { left: 98%; top: 0.12em; width: 0.64em; height: 0.74em; }
+.peek-sprite { position: absolute; inset: 0; display: block; }
+.peek-sprite .sprite-body { width: 100%; height: auto; display: block; }
+.peek-top .peek-sprite { transform: translateY(105%); animation: peek-up 12s ease-in-out var(--pd) infinite both; }
+.peek-right .peek-sprite { transform: translateX(-105%) rotate(90deg); animation: peek-side 12s ease-in-out var(--pd) infinite both; }
+@keyframes peek-up {
+  0%, 2% { transform: translateY(105%); }
+  6% { transform: translateY(4%) rotate(-7deg); }
+  9% { transform: translateY(10%) rotate(6deg); }
+  12% { transform: translateY(6%) rotate(-4deg); }
+  14% { transform: translateY(12%) rotate(0); }
+  16% { transform: translateY(0); }
+  20%, 100% { transform: translateY(105%); }
+}
+@keyframes peek-side {
+  0%, 2% { transform: translateX(-105%) rotate(90deg); }
+  6% { transform: translateX(-8%) rotate(82deg); }
+  9% { transform: translateX(-14%) rotate(98deg); }
+  12% { transform: translateX(-6%) rotate(86deg); }
+  16% { transform: translateX(-12%) rotate(92deg); }
+  20%, 100% { transform: translateX(-105%) rotate(90deg); }
+}
+.sprite-eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: sprite-blink 12s var(--pd) infinite both; }
+@keyframes sprite-blink { 0%, 10% { transform: scaleY(1); } 11% { transform: scaleY(0.1); } 12%, 100% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .peek { display: none; } }
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
