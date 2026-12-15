@@ -70,6 +70,47 @@ function LivePrice({ value, text, money }: { value: number; text: string; money:
   );
 }
 
+// Tilts a card toward the mouse (not on touch screens or with reduced motion).
+function tiltHandlers() {
+  const ok = () => !reduceMotion() && matchMedia("(hover: hover) and (pointer: fine)").matches;
+  return {
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      if (!ok()) return;
+      const el = e.currentTarget, r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.style.setProperty("--ry", `${(x - 0.5) * 9}deg`); el.style.setProperty("--rx", `${(0.5 - y) * 7}deg`);
+      el.style.setProperty("--gx", `${x * 100}%`); el.style.setProperty("--gy", `${y * 100}%`);
+      el.style.setProperty("--glare", "1"); el.style.setProperty("--lift", "-6px");
+    },
+    onPointerLeave: (e: React.PointerEvent<HTMLElement>) => {
+      const el = e.currentTarget;
+      ["--ry", "--rx", "--glare", "--lift"].forEach((k) => el.style.removeProperty(k));
+    },
+  };
+}
+
+// A little burst of rose-gold confetti from where the buyer tapped.
+function confetti(e: React.MouseEvent) {
+  if (reduceMotion()) return;
+  const colors = ["#e0789c", "#a8325e", "#c8927a", "#f3c3a8", "#ffffff"];
+  for (let i = 0; i < 26; i++) {
+    const b = document.createElement("span");
+    const ang = (Math.PI * 2 * i) / 26 + Math.random() * 0.4, dist = 50 + Math.random() * 70;
+    b.className = "burst-bit";
+    b.style.left = `${e.clientX}px`; b.style.top = `${e.clientY}px`; b.style.background = colors[i % colors.length];
+    b.style.setProperty("--bx", `${Math.cos(ang) * dist}px`); b.style.setProperty("--by", `${Math.sin(ang) * dist - 20}px`);
+    b.style.setProperty("--br", `${Math.random() * 540 - 270}deg`);
+    if (i % 3 === 0) b.style.borderRadius = "999px";
+    document.body.appendChild(b);
+    setTimeout(() => b.remove(), 1000);
+  }
+}
+
+const PETALS = [
+  { left: "6%", s: 12, t: 10, d: 0, dx: 40 }, { left: "18%", s: 9, t: 12, d: 3, dx: -30 }, { left: "33%", s: 15, t: 9, d: 1.5, dx: 25 },
+  { left: "49%", s: 10, t: 11, d: 5, dx: -40 }, { left: "63%", s: 13, t: 10, d: 2.5, dx: 35 }, { left: "78%", s: 8, t: 13, d: 6, dx: -25 }, { left: "91%", s: 11, t: 9.5, d: 4, dx: 30 },
+];
+
 // ---------- Bid dialog ----------
 function BidPanel({ p, st, now, onState }: { p: Painting; st: AuctionState; now: number; onState: (s: AuctionState) => void }) {
   const { shop, money } = useStore();
@@ -276,10 +317,13 @@ export function Auctions() {
   if (!on || !anyLive) return null;
   const cur = shown.find((x) => x.p.id === openId);
   return (
-    <section ref={sectionRef} id="auctions" aria-labelledby="auctions-title" className="mx-auto max-w-[1180px] scroll-mt-16 py-6">
+    <section ref={sectionRef} id="auctions" aria-labelledby="auctions-title" className="relative isolate mx-auto max-w-[1180px] scroll-mt-16 py-6">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        {PETALS.map((pt, k) => <span key={k} className="petal" style={{ left: pt.left, "--s": `${pt.s}px`, "--t": `${pt.t}s`, "--d": `${pt.d}s`, "--dx": `${pt.dx}px` } as React.CSSProperties} />)}
+      </div>
       <div className="mb-6 flex items-end justify-between gap-4">
         <div>
-          <h2 id="auctions-title" className="flex items-center gap-3 text-[2.2rem] leading-none">Auctions <Gavel className="text-primary gavel-tap size-7" strokeWidth={1.5} /></h2>
+          <h2 id="auctions-title" className="flex items-center gap-3 text-[2.2rem] leading-none"><span className="shimmer-text">Auctions</span> <Gavel className="text-primary gavel-tap size-7" strokeWidth={1.5} /></h2>
           <p className="text-muted-foreground mt-2 text-sm">One-of-a-kind pieces, sold to the highest bidder. Bids update live.</p>
         </div>
       </div>
@@ -288,7 +332,8 @@ export function Auctions() {
           const left = Date.parse(st.endsAt) - now;
           const live = st.status === "live";
           return (
-            <li key={p.id} className={cn("bg-card flex flex-col overflow-hidden rounded-3xl border shadow-sm", live ? "auction-live" : "card-in")} style={{ "--i": i } as React.CSSProperties} data-auction={p.id}>
+            <li key={p.id} className={cn("bg-card flex flex-col overflow-hidden rounded-3xl border shadow-sm", live ? "auction-live tilt" : "card-in")} style={{ "--i": i } as React.CSSProperties} data-auction={p.id} {...(live ? tiltHandlers() : {})}>
+              {live && <span aria-hidden="true" className="tilt-glare" />}
               <button type="button" className="group relative block overflow-hidden text-left" onClick={() => setOpenId(p.id)} aria-label={`${p.title}: ${live ? "place a bid" : "see the result"}`}>
                 <FadeImage src={p.image} alt={p.alt || p.title} className={cn("aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]", live ? "auction-drift" : "saturate-[.7]")} />
                 {live && <>
@@ -308,14 +353,15 @@ export function Auctions() {
                   <div>
                     <p className="text-muted-foreground text-xs">{!live ? (st.status === "won" ? "Sold for" : "Highest bid") : st.high == null ? "Starting bid" : "Current bid"}</p>
                     <p className="font-display text-primary text-2xl" data-testid="current-bid">{st.status === "ended" && st.high == null ? "—" : live ? <LivePrice value={st.high ?? st.start} text={money(st.high ?? st.start)} money={money} /> : money(st.high ?? st.start)}</p>
-                    <p className="text-muted-foreground text-xs">{st.count} bid{st.count === 1 ? "" : "s"}{st.leader && live ? ` · ${st.leader}` : ""}</p>
+                    <p className="text-muted-foreground text-xs">{live && st.count >= 3 && <span className="text-primary mr-1 font-medium"><span className="flicker" aria-hidden="true">🔥</span> Hot · </span>}{st.count} bid{st.count === 1 ? "" : "s"}{st.leader && live ? ` · ${st.leader}` : ""}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-muted-foreground flex items-center justify-end gap-1 text-xs"><Clock className="size-3" />{live ? "Ends in" : st.status === "won" ? "Sold at auction" : "Ended"}</p>
-                    <p className={cn("font-medium tabular-nums", live && left < 3600000 && "text-destructive", live && left < 600000 && "urgent")} data-testid="countdown">{live ? countdown(left) : new Date(st.endsAt).toLocaleDateString()}</p>
+                    <p className={cn("font-medium tabular-nums", live && left < 3600000 && "text-destructive", live && left < 600000 && "urgent")} data-testid="countdown">{live ? <span key={countdown(left)} className={cn(left < 86400000 && "tick-slide")}>{countdown(left)}</span> : new Date(st.endsAt).toLocaleDateString()}</p>
                   </div>
                 </div>
-                <Button className={cn("mt-auto w-full", live && "btn-shine")} variant={live ? "default" : "outline"} onClick={() => setOpenId(p.id)}>{live ? <><Gavel /> Place bid</> : "See bids"}</Button>
+                {live && left < 86400000 && left > 0 && <div className="time-bar" role="presentation"><span style={{ width: `${Math.max(2, (left / 86400000) * 100)}%` }} /></div>}
+                <Button className={cn("mt-auto w-full", live && "btn-shine")} variant={live ? "default" : "outline"} onClick={(e) => { if (live && !reduceMotion()) { confetti(e); setTimeout(() => setOpenId(p.id), 380); } else setOpenId(p.id); }}>{live ? <><Gavel /> Place bid</> : "See bids"}</Button>
               </div>
             </li>
           );

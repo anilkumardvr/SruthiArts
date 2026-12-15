@@ -152,5 +152,38 @@
   .auction-sheen, .btn-shine::after, .float-up { display: none; }
 }
 
+/* ---------- More auction motion ---------- */
+/* "Auctions" heading: a rose-gold shimmer runs through the letters. */
+@keyframes text-shimmer { to { background-position: -200% center; } }
+.shimmer-text { background: linear-gradient(100deg, var(--plum) 0%, var(--plum) 38%, var(--rose) 48%, #f3c3a8 52%, var(--plum) 62%, var(--plum) 100%); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: text-shimmer 4.5s linear infinite; }
+/* Soft petals of light drifting up behind the auction cards. */
+@keyframes petal-rise { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 15% { opacity: 0.55; } 85% { opacity: 0.4; } 100% { transform: translate(var(--dx, 30px), -340px) scale(1.15); opacity: 0; } }
+.petal { position: absolute; bottom: -20px; width: var(--s, 14px); height: var(--s, 14px); border-radius: 60% 0 60% 0; background: radial-gradient(circle at 30% 30%, #fff, var(--rose) 70%); filter: blur(0.5px); pointer-events: none; animation: petal-rise var(--t, 9s) ease-in var(--d, 0s) infinite; }
+/* Cards swing up into place, one after another. */
+@keyframes card-swing { from { opacity: 0; transform: perspective(900px) rotateX(18deg) translateY(30px) scale(0.96); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.auction-live { animation: card-swing 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards, breathe 3.6s ease-in-out 1s infinite; animation-delay: calc(var(--i) * 140ms), 1s; }
+/* 3D tilt toward the pointer, with a glare that follows it. */
+.tilt { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0)); transition: transform 0.25s ease-out; will-change: transform; }
+.tilt-glare { position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: var(--glare, 0); transition: opacity 0.3s; background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.35), transparent 45%); }
+/* Countdown seconds slide in as they change. */
+@keyframes tick-slide { from { transform: translateY(-55%); opacity: 0; } to { transform: none; opacity: 1; } }
+.tick-slide { display: inline-block; animation: tick-slide 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* Last 24 hours: a shrinking time bar with moving stripes. */
+@keyframes stripes { to { background-position: 28px 0; } }
+.time-bar { height: 5px; border-radius: 999px; background: color-mix(in oklab, var(--rose) 18%, transparent); overflow: hidden; }
+.time-bar > span { display: block; height: 100%; border-radius: inherit; transition: width 1s linear; background: repeating-linear-gradient(135deg, var(--primary) 0 7px, var(--rose) 7px 14px); background-size: 28px 100%; animation: stripes 0.9s linear infinite; }
+/* "Hot" flame on busy auctions. */
+@keyframes flicker { 0%, 100% { transform: scale(1) rotate(-3deg); } 25% { transform: scale(1.12) rotate(3deg); } 50% { transform: scale(0.95) rotate(-2deg); } 75% { transform: scale(1.08) rotate(2deg); } }
+.flicker { display: inline-block; transform-origin: 50% 90%; animation: flicker 0.9s ease-in-out infinite; }
+/* Confetti burst from "Place bid". */
+@keyframes burst { 0% { transform: translate(-50%, -50%) rotate(0) scale(1); opacity: 1; } 100% { transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) rotate(var(--br)) scale(0.4); opacity: 0; } }
+.burst-bit { position: fixed; z-index: 2147483000; width: 10px; height: 10px; border-radius: 2px; pointer-events: none; animation: burst 0.9s cubic-bezier(0.15, 0.7, 0.3, 1) forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-text, .petal, .tick-slide, .time-bar > span, .flicker { animation: none !important; }
+  .shimmer-text { color: inherit; background: none; }
+  .petal, .burst-bit, .tilt-glare { display: none; }
+  .tilt { transform: none !important; }
+}
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
