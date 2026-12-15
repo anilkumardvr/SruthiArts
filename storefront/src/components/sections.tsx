@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Copy, LayoutGrid, ShoppingBag, ShoppingCart, UserRound, Check } from "lucide-react";
+import { Copy, LayoutGrid, ShoppingCart, UserRound, Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +43,6 @@ export function SiteHeader() {
           <div className="hidden items-center gap-1 sm:flex">
             <Button asChild variant="ghost" size="sm"><a href="#gallery">Shop</a></Button>
             <Button asChild variant="ghost" size="sm"><a href="#about">About</a></Button>
-            <Button asChild variant="ghost" size="sm"><a href="#buy">How to buy</a></Button>
           </div>
           {ig && (
             <Button asChild variant="ghost" size="sm" className="text-primary hidden sm:inline-flex">
@@ -161,28 +160,6 @@ export function About() {
   );
 }
 
-export function HowToBuy() {
-  const { shop } = useStore();
-  const buy = shop.pages?.buy || {};
-  const steps = buy.steps && buy.steps.length ? buy.steps : DEFAULT_PAGES.buy.steps;
-  const ref = useReveal<HTMLElement>();
-  return (
-    <section ref={ref} id="buy" aria-labelledby="buy-title" className="reveal mx-auto max-w-[1180px] py-14">
-      <div className="text-center"><SectionTitle id="buy-title">{text(buy.heading, DEFAULT_PAGES.buy.heading)}</SectionTitle></div>
-      <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {steps.map((st, i) => (
-          <li key={i} className="bg-card relative rounded-2xl border p-6 shadow-xs">
-            <span className="bg-secondary text-primary font-display mb-4 grid size-10 place-items-center rounded-full text-lg">{i + 1}</span>
-            <strong className="block font-medium">{st.title}</strong>
-            <span className="text-muted-foreground mt-1.5 block text-[.95rem] leading-relaxed">{st.text}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-8 text-center"><Button asChild variant="outline"><a href="#gallery">Start shopping</a></Button></p>
-    </section>
-  );
-}
-
 function CopyEmail({ email }: { email: string }) {
   const [copied, setCopied] = React.useState(false);
   const codeRef = React.useRef<HTMLElement>(null);
@@ -247,7 +224,7 @@ export function TabBar() {
   React.useEffect(() => {
     if (!("IntersectionObserver" in window)) return;
     const io = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) setActive(en.target.id); }), { rootMargin: "-45% 0px -50% 0px" });
-    ["gallery", "about", "buy"].forEach((id) => { const s = document.getElementById(id); if (s) io.observe(s); });
+    ["gallery", "about"].forEach((id) => { const s = document.getElementById(id); if (s) io.observe(s); });
     return () => io.disconnect();
   }, []);
   const item = "flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium text-muted-foreground transition [&_svg]:size-[22px] data-[active=true]:text-primary";
@@ -255,7 +232,6 @@ export function TabBar() {
     <nav aria-label="Quick links" className="bg-card/90 fixed inset-x-0 bottom-0 z-40 flex border-t px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
       <a href="#gallery" className={item} data-active={active === "gallery"}><LayoutGrid strokeWidth={1.6} /><span>Shop</span></a>
       <a href="#about" className={item} data-active={active === "about"}><UserRound strokeWidth={1.6} /><span>About</span></a>
-      <a href="#buy" className={item} data-active={active === "buy"}><ShoppingBag strokeWidth={1.6} /><span>How to buy</span></a>
       <CartButton label className={cn(item, "[&>span:last-child]:top-0.5 [&>span:last-child]:right-[calc(50%-22px)]")} />
       {ig && <a href={igUrl(shop.artist)} target="_blank" rel="noopener" className={item}><InstagramIcon strokeWidth={1.6} /><span>Instagram</span></a>}
     </nav>

@@ -949,15 +949,10 @@
         } catch (err) { toast(err.message, "err"); }
       } })),
       draft.about.photo ? el("button", { class: "btn ghost", onclick: () => { draft.about.photo = ""; dirty(); renderView(); } }, "Remove") : null);
-    const steps = el("div", { class: "steps-edit" }, draft.buy.steps.map((st, i) => el("div", { class: "step-edit" },
-      el("button", { class: "rm", "aria-label": "Remove step", onclick: () => { draft.buy.steps.splice(i, 1); dirty(); renderView(); } }, "×"),
-      inp(st, "title", `Step ${i + 1}`), inp(st, "text", "Details", { area: true }))));
     return el("div", { class: "forms" },
       el("section", { class: "card", style: "--i:0" }, el("h2", { text: "Top of the page" }),
         inp(draft.hero, "eyebrow", "Small line above the headline"), inp(draft.hero, "title", "Headline"), inp(draft.hero, "titleAccent", "Headline — pink italic part"), inp(draft.hero, "intro", "Intro", { area: true })),
       el("section", { class: "card", style: "--i:1" }, el("h2", { text: "About the artist" }), inp(draft.about, "heading", "Heading"), inp(draft.about, "text", "Text", { area: true, hint: "Leave an empty line between paragraphs." }), aboutPhoto),
-      el("section", { class: "card", style: "--i:2" }, el("h2", {}, "How to buy ", el("small", { text: "— update when PayPal checkout goes live" })), inp(draft.buy, "heading", "Heading"), steps,
-        el("button", { class: "btn light", onclick: () => { draft.buy.steps.push({ title: "", text: "" }); dirty(); renderView(); } }, "+ Add a step")),
       el("section", { class: "card", style: "--i:3" }, el("h2", { text: "Contact section" }), inp(draft.contact, "heading", "Heading"), inp(draft.contact, "text", "Text", { area: true })),
       el("section", { class: "card", style: "--i:4" }, el("h2", { text: "Footer" }), inp(draft.footer, "text", "Footer text")),
       saveBar);
