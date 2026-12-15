@@ -8,7 +8,7 @@
     "CA": 15,
     "US": 25,
     "intl": 40,
-    "pickup": true,
+    "pickup": false,
     "pickupNote": "Sruthi will message you to arrange a time and place."
   },
   "checkoutTest": false,
