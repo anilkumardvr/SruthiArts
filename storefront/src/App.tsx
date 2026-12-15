@@ -81,7 +81,7 @@ export default function App() {
         {failed ? (
           <p className="text-muted-foreground">The shop couldn’t load. Refresh the page to try again.</p>
         ) : (
-          <p className="font-wordmark text-foreground/70 animate-pulse text-2xl tracking-[0.28em]" aria-label="Loading">SRUTHI<span className="text-rose mx-1.5">·</span>ARTS</p>
+          <p className="font-wordmark wordmark-strong text-foreground/70 animate-pulse text-2xl tracking-[0.28em]" aria-label="Loading">SRUTHI<span className="wordmark-dot text-rose mx-1.5">·</span>ARTS</p>
         )}
       </div>
     );

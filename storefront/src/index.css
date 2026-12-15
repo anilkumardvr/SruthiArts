@@ -77,6 +77,11 @@
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 }
 
+/* The SRUTHI · ARTS wordmark: Italiana only comes in one thin weight, so a fine outline in the text colour
+   thickens the strokes without changing the letter shapes. */
+.wordmark-strong { -webkit-text-stroke: 0.9px currentColor; paint-order: stroke fill; }
+.wordmark-strong .wordmark-dot { -webkit-text-stroke: 0; font-family: var(--font-sans); font-weight: 700; }
+
 /* A painting in its frame: white mat inside a thin rose-gold fillet. */
 .frame {
   background: var(--card);
