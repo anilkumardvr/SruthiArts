@@ -169,11 +169,12 @@ export function DoodleParade() {
   return (
     <div aria-hidden="true" className="parade-strip -mx-4 sm:-mx-8">
       <FairBackdrop />
+      <div className="fair-road" />
       <svg ref={ref} viewBox="0 0 300 86" className="parade" width="240" height="69">
         {/* shadows */}
-        <ellipse cx="28" cy="80" rx="15" ry="2.6" fill={INK} opacity=".08" />
-        <ellipse cx="124" cy="80" rx="22" ry="2.6" fill={INK} opacity=".08" />
-        <ellipse cx="222" cy="80" rx="27" ry="2.6" fill={INK} opacity=".08" />
+        <ellipse cx="28" cy="77.5" rx="14" ry="2" fill={INK} opacity=".08" />
+        <ellipse cx="124" cy="77.5" rx="21" ry="2" fill={INK} opacity=".08" />
+        <ellipse cx="222" cy="77.5" rx="26" ry="2" fill={INK} opacity=".08" />
 
         {/* the artist, walking left with her brush held up like a flag */}
         <g className="walk-bob">
