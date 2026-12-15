@@ -281,7 +281,7 @@
 }
 
 /* ---------- The parade along the bottom of the page ---------- */
-.parade-strip { position: relative; height: 172px; overflow: hidden; pointer-events: none; border-bottom: 1px dashed color-mix(in oklab, var(--rosegold) 45%, transparent); }
+.parade-strip { position: relative; height: 132px; overflow: hidden; pointer-events: none; border-bottom: 1px dashed color-mix(in oklab, var(--rosegold) 45%, transparent); }
 .parade { position: absolute; bottom: 2px; left: 0; overflow: visible; animation: parade-walk 24s linear infinite; }
 @keyframes parade-walk { from { transform: translateX(100vw); } to { transform: translateX(-320px); } }
 .parade [class*="walk-"], .parade [class*="parade-"], .parade [class*="doodle-"] { transform-box: fill-box; }
@@ -300,8 +300,8 @@
 @keyframes parade-ear { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
 .parade-ear { transform-origin: 30% 10%; animation: parade-ear 0.36s ease-in-out infinite; }
 /* The fairground behind them. */
-.fair { position: absolute; inset: auto 0 0 0; width: 100%; height: 160px; opacity: 0.9; }
-@media (max-width: 640px) { .parade-strip { height: 150px; } .fair { height: 128px; } }
+.fair { position: absolute; bottom: 0; left: 50%; width: 840px; height: 105px; transform: translateX(-50%); opacity: 0.85; }
+@media (max-width: 640px) { .parade-strip { height: 128px; } .fair { width: 660px; height: 82.5px; } }
 /* A soft white halo keeps the walkers readable in front of the stalls. */
 .parade { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px rgba(255, 255, 255, 0.9)); }
 .fair-wheel { transform-origin: 85px 64px; animation: fair-spin 22s linear infinite; }

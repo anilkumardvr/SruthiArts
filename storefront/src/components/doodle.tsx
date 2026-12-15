@@ -235,7 +235,7 @@ export function DoodleParade() {
 
 // ---------- A tiny fairground behind the parade (think the CNE, but cute) ----------
 const C = { pink: "#f7b6c8", rose: "#e0789c", berry: "#a8325e", mint: "#a8dcc5", butter: "#f8dc8a", sky: "#a9d3f0", lilac: "#c9b6ea", cream: "#fff7ee", wood: "#d9a77f", red: "#ef8a8a" };
-const OUT = { stroke: INK, strokeWidth: 1.8, strokeLinejoin: "round", strokeLinecap: "round" } as const;
+const OUT = { stroke: INK, strokeWidth: 1.1, strokeLinejoin: "round", strokeLinecap: "round" } as const;
 
 // Striped awning with a scalloped edge and twinkling bulbs.
 function Awning({ x, y, w, h, a, b, n = 6 }: { x: number; y: number; w: number; h: number; a: string; b: string; n?: number }) {
@@ -243,7 +243,7 @@ function Awning({ x, y, w, h, a, b, n = 6 }: { x: number; y: number; w: number; 
   return (
     <g>
       {Array.from({ length: n }, (_, i) => <rect key={i} x={x + i * sw} y={y} width={sw + 0.3} height={h} fill={i % 2 ? b : a} />)}
-      {Array.from({ length: n }, (_, i) => <path key={`s${i}`} d={`M${x + i * sw} ${y + h} a${sw / 2} ${sw / 2.4} 0 0 0 ${sw} 0`} fill={i % 2 ? b : a} {...OUT} strokeWidth={1.4} />)}
+      {Array.from({ length: n }, (_, i) => <path key={`s${i}`} d={`M${x + i * sw} ${y + h} a${sw / 2} ${sw / 2.4} 0 0 0 ${sw} 0`} fill={i % 2 ? b : a} {...OUT} strokeWidth={0.87} />)}
       <rect x={x} y={y} width={w} height={h} fill="none" {...OUT} />
       {Array.from({ length: n + 1 }, (_, i) => <circle key={`l${i}`} className="fair-bulb" style={{ animationDelay: `${(i % 3) * 0.5}s` }} cx={x + i * sw} cy={y + 2} r="2" fill="#fff3b0" />)}
     </g>
@@ -253,7 +253,7 @@ function Awning({ x, y, w, h, a, b, n = 6 }: { x: number; y: number; w: number; 
 function Booth({ x, w, top, label, color }: { x: number; w: number; top: number; label?: string; color: string }) {
   return (
     <g>
-      <path d={`M${x + 4} ${top} L${x + 4} 146 M${x + w - 4} ${top} L${x + w - 4} 146`} {...OUT} stroke={C.wood} strokeWidth={3.4} />
+      <path d={`M${x + 4} ${top} L${x + 4} 146 M${x + w - 4} ${top} L${x + w - 4} 146`} {...OUT} stroke={C.wood} strokeWidth={2.11} />
       <rect x={x + 2} y={110} width={w - 4} height={36} rx={3} fill={color} {...OUT} />
       <rect x={x + 2} y={110} width={w - 4} height={6} fill="#fff" opacity=".55" />
       {label && <text x={x + w / 2} y={133} textAnchor="middle" fontSize="9" fontWeight="600" letterSpacing="1.2" fill={INK} fontFamily="Jost, system-ui, sans-serif">{label}</text>}
@@ -274,15 +274,15 @@ export function FairBackdrop() {
       </g>
 
       {/* bunting */}
-      <path d={`M${flags[0].x} ${flags[0].y} ${flags.map((f) => `L${f.x} ${f.y}`).join(" ")}`} fill="none" stroke={INK} strokeOpacity=".5" strokeWidth="1.2" />
-      {flags.map((f, i) => <path key={i} className="fair-flag" style={{ animationDelay: `${(i % 5) * 0.3}s` }} d={`M${f.x} ${f.y} L${f.x + 14} ${f.y + Math.cos(f.x / 55) * 2} L${f.x + 7} ${f.y + 13} Z`} fill={flagColors[i % flagColors.length]} stroke={INK} strokeOpacity=".5" strokeWidth=".8" />)}
+      <path d={`M${flags[0].x} ${flags[0].y} ${flags.map((f) => `L${f.x} ${f.y}`).join(" ")}`} fill="none" stroke={INK} strokeOpacity=".5" strokeWidth="0.74" />
+      {flags.map((f, i) => <path key={i} className="fair-flag" style={{ animationDelay: `${(i % 5) * 0.3}s` }} d={`M${f.x} ${f.y} L${f.x + 14} ${f.y + Math.cos(f.x / 55) * 2} L${f.x + 7} ${f.y + 13} Z`} fill={flagColors[i % flagColors.length]} stroke={INK} strokeOpacity=".5" strokeWidth="0.5" />)}
 
       {/* Ferris wheel */}
-      <path d="M85 64 L55 146 M85 64 L115 146 M62 120 L108 120" {...OUT} stroke={C.berry} strokeWidth={3} />
+      <path d="M85 64 L55 146 M85 64 L115 146 M62 120 L108 120" {...OUT} stroke={C.berry} strokeWidth={1.86} />
       <g className="fair-wheel">
-        <circle cx="85" cy="64" r="50" fill="none" stroke={C.rose} strokeWidth="3" />
-        <circle cx="85" cy="64" r="44" fill="none" stroke={C.pink} strokeWidth="1.4" />
-        {cabins.map((_, i) => { const t = (i / 8) * Math.PI * 2; return <path key={`sp${i}`} d={`M85 64 L${85 + 50 * Math.cos(t)} ${64 + 50 * Math.sin(t)}`} stroke={C.pink} strokeWidth="1.4" />; })}
+        <circle cx="85" cy="64" r="50" fill="none" stroke={C.rose} strokeWidth="1.86" />
+        <circle cx="85" cy="64" r="44" fill="none" stroke={C.pink} strokeWidth="0.87" />
+        {cabins.map((_, i) => { const t = (i / 8) * Math.PI * 2; return <path key={`sp${i}`} d={`M85 64 L${85 + 50 * Math.cos(t)} ${64 + 50 * Math.sin(t)}`} stroke={C.pink} strokeWidth="0.87" />; })}
         {cabins.map((c, i) => { const t = (i / 8) * Math.PI * 2; return <circle key={`cb${i}`} cx={85 + 50 * Math.cos(t)} cy={64 + 50 * Math.sin(t)} r="7.5" fill={c} {...OUT} />; })}
         {cabins.map((_, i) => { const t = (i / 8 + 1 / 16) * Math.PI * 2; return <circle key={`lt${i}`} className="fair-bulb" style={{ animationDelay: `${(i % 4) * 0.35}s` }} cx={85 + 50 * Math.cos(t)} cy={64 + 50 * Math.sin(t)} r="1.8" fill="#fff3b0" />; })}
       </g>
@@ -293,24 +293,24 @@ export function FairBackdrop() {
       <Awning x={164} y={62} w={132} h={18} a={C.rose} b="#fff" n={8} />
       <g className="fair-bob">
         <path d="M222 48 L238 48 L230 64 Z" fill="#e8b878" {...OUT} />
-        <path d="M224 52 L236 52 M226 56 L234 56" stroke={INK} strokeOpacity=".4" strokeWidth="1" />
+        <path d="M224 52 L236 52 M226 56 L234 56" stroke={INK} strokeOpacity=".4" strokeWidth="0.62" />
         <circle cx="225" cy="43" r="6.5" fill={C.pink} {...OUT} />
         <circle cx="235" cy="43" r="6.5" fill={C.mint} {...OUT} />
         <circle cx="230" cy="35" r="6.5" fill={C.butter} {...OUT} />
-        <circle cx="230" cy="27.5" r="2.4" fill={C.red} {...OUT} strokeWidth={1.2} />
+        <circle cx="230" cy="27.5" r="2.4" fill={C.red} {...OUT} strokeWidth={0.74} />
       </g>
-      {[186, 204, 256, 274].map((cx, i) => <g key={i}><path d={`M${cx - 4} 104 L${cx + 4} 104 L${cx} 112 Z`} fill="#e8b878" {...OUT} strokeWidth={1.2} /><circle cx={cx} cy={101} r={4} fill={[C.pink, C.mint, C.butter, C.lilac][i]} {...OUT} strokeWidth={1.2} /></g>)}
+      {[186, 204, 256, 274].map((cx, i) => <g key={i}><path d={`M${cx - 4} 104 L${cx + 4} 104 L${cx} 112 Z`} fill="#e8b878" {...OUT} strokeWidth={0.74} /><circle cx={cx} cy={101} r={4} fill={[C.pink, C.mint, C.butter, C.lilac][i]} {...OUT} strokeWidth={0.74} /></g>)}
 
       {/* Balloon cart */}
       {[[330, 62, C.rose], [348, 50, C.butter], [366, 62, C.sky], [339, 80, C.mint], [358, 78, C.lilac]].map(([bx, by, c], i) => (
         <g key={i} className="fair-balloon" style={{ animationDelay: `${i * 0.45}s` }}>
-          <path d={`M346 116 Q${(Number(bx) + 346) / 2} ${(Number(by) + 116) / 2 + 6} ${bx} ${Number(by) + 11}`} fill="none" stroke={INK} strokeOpacity=".55" strokeWidth="1" />
+          <path d={`M346 116 Q${(Number(bx) + 346) / 2} ${(Number(by) + 116) / 2 + 6} ${bx} ${Number(by) + 11}`} fill="none" stroke={INK} strokeOpacity=".55" strokeWidth="0.62" />
           <ellipse cx={bx} cy={by} rx="9" ry="11" fill={String(c)} {...OUT} />
-          <path d={`M${Number(bx) - 3} ${Number(by) - 5} q2 -3 5 -2`} fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+          <path d={`M${Number(bx) - 3} ${Number(by) - 5} q2 -3 5 -2`} fill="none" stroke="#fff" strokeWidth="0.99" strokeLinecap="round" />
         </g>
       ))}
       <rect x="318" y="114" width="56" height="24" rx="4" fill={C.sky} {...OUT} />
-      <path d="M318 122 L374 122" stroke="#fff" strokeWidth="2" opacity=".6" />
+      <path d="M318 122 L374 122" stroke="#fff" strokeWidth="1.24" opacity=".6" />
       <path d="M374 118 L388 108" {...OUT} />
       <circle cx="330" cy="140" r="6" fill={C.cream} {...OUT} /><circle cx="362" cy="140" r="6" fill={C.cream} {...OUT} />
 
@@ -319,21 +319,21 @@ export function FairBackdrop() {
       <Awning x={404} y={60} w={132} h={18} a={C.mint} b="#fff" n={8} />
       <rect x="432" y="38" width="76" height="18" rx="4" fill="#fff" {...OUT} />
       <text x="470" y="51" textAnchor="middle" fontSize="8.5" fontWeight="600" textLength="62" lengthAdjust="spacingAndGlyphs" fill={C.berry} fontFamily="Jost, system-ui, sans-serif">ART &amp; CRAFT</text>
-      <path d="M418 96 L522 96" {...OUT} stroke={C.wood} strokeWidth={2.6} />
-      {[[424, C.rose], [434, C.butter], [444, C.sky], [454, C.mint]].map(([jx, c], i) => <rect key={i} x={Number(jx)} y={86} width={8} height={10} rx={1.5} fill={String(c)} {...OUT} strokeWidth={1.2} />)}
-      <rect x="470" y="80" width="18" height="15" fill="#fff" {...OUT} strokeWidth={1.2} />
-      <path d="M473 92 q4 -7 8 -2 t5 -3" fill="none" stroke={C.rose} strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M500 96 L502 88 L512 88 L514 96 Z" fill={C.wood} {...OUT} strokeWidth={1.2} />
-      <path d="M507 88 L507 80" stroke="#7bb48a" strokeWidth="1.6" /><circle className="fair-bob" cx="507" cy="78" r="3.4" fill={C.rose} {...OUT} strokeWidth={1.1} />
-      <path d="M416 80 Q470 90 524 80" fill="none" stroke={INK} strokeOpacity=".4" strokeWidth=".8" />
+      <path d="M418 96 L522 96" {...OUT} stroke={C.wood} strokeWidth={1.61} />
+      {[[424, C.rose], [434, C.butter], [444, C.sky], [454, C.mint]].map(([jx, c], i) => <rect key={i} x={Number(jx)} y={86} width={8} height={10} rx={1.5} fill={String(c)} {...OUT} strokeWidth={0.74} />)}
+      <rect x="470" y="80" width="18" height="15" fill="#fff" {...OUT} strokeWidth={0.74} />
+      <path d="M473 92 q4 -7 8 -2 t5 -3" fill="none" stroke={C.rose} strokeWidth="0.99" strokeLinecap="round" />
+      <path d="M500 96 L502 88 L512 88 L514 96 Z" fill={C.wood} {...OUT} strokeWidth={0.74} />
+      <path d="M507 88 L507 80" stroke="#7bb48a" strokeWidth="0.99" /><circle className="fair-bob" cx="507" cy="78" r="3.4" fill={C.rose} {...OUT} strokeWidth={0.68} />
+      <path d="M416 80 Q470 90 524 80" fill="none" stroke={INK} strokeOpacity=".4" strokeWidth="0.5" />
       {[428, 446, 464, 482, 500, 516].map((gx, i) => <circle key={i} cx={gx} cy={84.5 - Math.abs(gx - 470) / 18} r="2.4" fill={flagColors[i]} />)}
 
       {/* Cotton candy */}
-      <path d="M592 112 L592 70" {...OUT} stroke={C.wood} strokeWidth={2.4} />
+      <path d="M592 112 L592 70" {...OUT} stroke={C.wood} strokeWidth={1.49} />
       <g className="fair-bob" style={{ animationDelay: ".8s" }}>
         <circle cx="584" cy="58" r="10" fill={C.pink} /><circle cx="598" cy="55" r="11" fill={C.pink} /><circle cx="592" cy="46" r="10" fill={C.pink} /><circle cx="603" cy="65" r="8" fill={C.pink} /><circle cx="582" cy="68" r="7" fill={C.pink} />
         <path d="M576 52 a10 10 0 0 1 9 -12 a10 10 0 0 1 16 2 a11 11 0 0 1 10 15 a8 8 0 0 1 -6 14 a8 8 0 0 1 -12 2 a7 7 0 0 1 -12 -3 a8 8 0 0 1 -5 -18" fill="none" {...OUT} />
-        <path d="M588 50 q3 -3 7 -1" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M588 50 q3 -3 7 -1" fill="none" stroke="#fff" strokeWidth="0.99" strokeLinecap="round" />
       </g>
       <rect x="560" y="112" width="64" height="26" rx="5" fill={C.lilac} {...OUT} />
       <text x="592" y="129" textAnchor="middle" fontSize="7.5" fontWeight="600" textLength="54" lengthAdjust="spacingAndGlyphs" fill={INK} fontFamily="Jost, system-ui, sans-serif">COTTON CANDY</text>
@@ -341,20 +341,20 @@ export function FairBackdrop() {
 
       {/* Carousel */}
       <path d="M725 36 L725 20" {...OUT} />
-      <path className="fair-flag" d="M725 20 L740 24 L725 28 Z" fill={C.rose} {...OUT} strokeWidth={1.2} />
+      <path className="fair-flag" d="M725 20 L740 24 L725 28 Z" fill={C.rose} {...OUT} strokeWidth={0.74} />
       {Array.from({ length: 8 }, (_, i) => <path key={i} d={`M725 36 L${660 + i * 16.25} 78 L${660 + (i + 1) * 16.25} 78 Z`} fill={i % 2 ? "#fff" : C.rose} />)}
       <path d="M725 36 L660 78 L790 78 Z" fill="none" {...OUT} />
-      {Array.from({ length: 8 }, (_, i) => <path key={`c${i}`} d={`M${660 + i * 16.25} 78 a8.125 6 0 0 0 16.25 0`} fill={i % 2 ? "#fff" : C.rose} {...OUT} strokeWidth={1.3} />)}
+      {Array.from({ length: 8 }, (_, i) => <path key={`c${i}`} d={`M${660 + i * 16.25} 78 a8.125 6 0 0 0 16.25 0`} fill={i % 2 ? "#fff" : C.rose} {...OUT} strokeWidth={0.81} />)}
       {Array.from({ length: 8 }, (_, i) => <circle key={`b${i}`} className="fair-bulb" style={{ animationDelay: `${(i % 3) * 0.45}s` }} cx={668 + i * 16.25} cy={77} r="1.8" fill="#fff3b0" />)}
       <rect x="664" y="132" width="122" height="8" rx="3" fill={C.butter} {...OUT} />
       {[[684, C.cream, false], [712, C.lilac, true], [740, C.cream, false], [767, C.sky, true]].map(([hx, c, up], i) => (
         <g key={i}>
-          <path d={`M${hx} 84 L${hx} 132`} stroke="#c8927a" strokeWidth="1.8" />
+          <path d={`M${hx} 84 L${hx} 132`} stroke="#c8927a" strokeWidth="1.12" />
           <g className={up ? "fair-up" : "fair-down"}>
-            <ellipse cx={Number(hx)} cy={108} rx="9" ry="5.5" fill={String(c)} {...OUT} strokeWidth={1.4} />
-            <circle cx={Number(hx) - 9} cy={102} r="4" fill={String(c)} {...OUT} strokeWidth={1.4} />
-            <path d={`M${Number(hx) - 6} 113 l-2 6 M${Number(hx) + 6} 113 l2 6`} stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
-            <path d={`M${Number(hx) - 7} 99 q2 -3 5 -2`} fill="none" stroke={C.rose} strokeWidth="2" strokeLinecap="round" />
+            <ellipse cx={Number(hx)} cy={108} rx="9" ry="5.5" fill={String(c)} {...OUT} strokeWidth={0.87} />
+            <circle cx={Number(hx) - 9} cy={102} r="4" fill={String(c)} {...OUT} strokeWidth={0.87} />
+            <path d={`M${Number(hx) - 6} 113 l-2 6 M${Number(hx) + 6} 113 l2 6`} stroke={INK} strokeWidth="0.87" strokeLinecap="round" />
+            <path d={`M${Number(hx) - 7} 99 q2 -3 5 -2`} fill="none" stroke={C.rose} strokeWidth="1.24" strokeLinecap="round" />
           </g>
         </g>
       ))}
@@ -364,39 +364,39 @@ export function FairBackdrop() {
       <Awning x={804} y={68} w={104} h={16} a={C.butter} b="#fff" n={6} />
       <g className="fair-bob" style={{ animationDelay: ".4s" }}>
         <ellipse cx="856" cy="52" rx="13" ry="10" fill="#ffe46b" {...OUT} />
-        <path d="M856 44 q-4 -6 2 -9 q2 4 -2 9" fill="#7bb48a" {...OUT} strokeWidth={1.2} />
-        <path d="M850 50 q3 -3 7 -2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M856 44 q-4 -6 2 -9 q2 4 -2 9" fill="#7bb48a" {...OUT} strokeWidth={0.74} />
+        <path d="M850 50 q3 -3 7 -2" fill="none" stroke="#fff" strokeWidth="0.99" strokeLinecap="round" />
       </g>
-      <path d="M826 108 L828 94 L838 94 L840 108 Z" fill="#fff8c8" {...OUT} strokeWidth={1.2} />
-      <rect x="872" y="98" width="7" height="10" fill="#fff8c8" {...OUT} strokeWidth={1.1} /><rect x="884" y="98" width="7" height="10" fill="#fff8c8" {...OUT} strokeWidth={1.1} />
+      <path d="M826 108 L828 94 L838 94 L840 108 Z" fill="#fff8c8" {...OUT} strokeWidth={0.74} />
+      <rect x="872" y="98" width="7" height="10" fill="#fff8c8" {...OUT} strokeWidth={0.68} /><rect x="884" y="98" width="7" height="10" fill="#fff8c8" {...OUT} strokeWidth={0.68} />
 
       {/* Popcorn cart */}
       <path d="M928 64 L1002 64 L996 52 L934 52 Z" fill={C.red} {...OUT} />
       <rect x="936" y="64" width="58" height="28" fill="#fff7d6" {...OUT} />
-      {[[944, 84], [952, 86], [960, 83], [968, 86], [976, 84], [984, 86], [948, 79], [958, 78], [970, 79], [980, 78]].map(([px, py], i) => <circle key={i} cx={px} cy={py} r="3" fill="#fffdf2" stroke="#e8c26a" strokeWidth="1" />)}
-      {[[950, 0], [966, 0.5], [980, 1]].map(([px, d], i) => <circle key={`p${i}`} className="fair-pop" style={{ animationDelay: `${d}s` }} cx={px} cy={76} r="2.6" fill="#fffdf2" stroke="#e8c26a" strokeWidth="1" />)}
+      {[[944, 84], [952, 86], [960, 83], [968, 86], [976, 84], [984, 86], [948, 79], [958, 78], [970, 79], [980, 78]].map(([px, py], i) => <circle key={i} cx={px} cy={py} r="3" fill="#fffdf2" stroke="#e8c26a" strokeWidth="0.62" />)}
+      {[[950, 0], [966, 0.5], [980, 1]].map(([px, d], i) => <circle key={`p${i}`} className="fair-pop" style={{ animationDelay: `${d}s` }} cx={px} cy={76} r="2.6" fill="#fffdf2" stroke="#e8c26a" strokeWidth="0.62" />)}
       <rect x="930" y="92" width="70" height="44" rx="3" fill="#fff" {...OUT} />
       {[0, 1, 2, 3, 4].map((i) => <rect key={i} x={934 + i * 14} y={92} width={7} height={44} fill={C.red} opacity=".85" />)}
       <rect x="930" y="92" width="70" height="44" rx="3" fill="none" {...OUT} />
-      <rect x="940" y="104" width="50" height="14" rx="3" fill="#fff" {...OUT} strokeWidth={1.3} />
+      <rect x="940" y="104" width="50" height="14" rx="3" fill="#fff" {...OUT} strokeWidth={0.81} />
       <text x="965" y="114" textAnchor="middle" fontSize="7.5" fontWeight="600" textLength="40" lengthAdjust="spacingAndGlyphs" fill={C.berry} fontFamily="Jost, system-ui, sans-serif">POPCORN</text>
       <circle cx="942" cy="140" r="6" fill={C.cream} {...OUT} /><circle cx="988" cy="140" r="6" fill={C.cream} {...OUT} />
 
       {/* Art Fair tent */}
       <path d="M1125 30 L1125 14" {...OUT} />
-      <path className="fair-flag" d="M1125 14 L1142 18 L1125 22 Z" fill={C.berry} {...OUT} strokeWidth={1.2} />
+      <path className="fair-flag" d="M1125 14 L1142 18 L1125 22 Z" fill={C.berry} {...OUT} strokeWidth={0.74} />
       {Array.from({ length: 8 }, (_, i) => <path key={i} d={`M1125 30 L${1062 + i * 15.75} 82 L${1062 + (i + 1) * 15.75} 82 Z`} fill={i % 2 ? "#fff" : C.lilac} />)}
       <path d="M1125 30 L1062 82 L1188 82 Z" fill="none" {...OUT} />
       <rect x="1066" y="82" width="118" height="64" fill={C.cream} {...OUT} />
       {Array.from({ length: 6 }, (_, i) => <rect key={i} x={1066 + i * 19.67} y={82} width={9.8} height={64} fill={C.lilac} opacity=".55" />)}
       <path d="M1110 146 L1110 104 Q1125 92 1140 104 L1140 146" fill={INK} opacity=".85" />
-      <path d="M1110 104 Q1118 120 1110 146 M1140 104 Q1132 120 1140 146" fill={C.rose} {...OUT} strokeWidth={1.4} />
-      <rect x="1090" y="86" width="70" height="14" rx="4" fill="#fff" {...OUT} strokeWidth={1.4} />
+      <path d="M1110 104 Q1118 120 1110 146 M1140 104 Q1132 120 1140 146" fill={C.rose} {...OUT} strokeWidth={0.87} />
+      <rect x="1090" y="86" width="70" height="14" rx="4" fill="#fff" {...OUT} strokeWidth={0.87} />
       <text x="1125" y="96" textAnchor="middle" fontSize="8.5" fontWeight="600" textLength="54" lengthAdjust="spacingAndGlyphs" fill={C.berry} fontFamily="Jost, system-ui, sans-serif">ART FAIR</text>
 
       {/* ground */}
-      <path d="M0 146.5 L1200 146.5" stroke={INK} strokeOpacity=".22" strokeWidth="1.5" />
-      {Array.from({ length: 40 }, (_, i) => <path key={i} d={`M${12 + i * 30} 146 l2 -4 l2 4`} fill="none" stroke="#7bb48a" strokeWidth="1.3" strokeLinecap="round" opacity=".7" />)}
+      <path d="M0 146.5 L1200 146.5" stroke={INK} strokeOpacity=".22" strokeWidth="0.93" />
+      {Array.from({ length: 40 }, (_, i) => <path key={i} d={`M${12 + i * 30} 146 l2 -4 l2 4`} fill="none" stroke="#7bb48a" strokeWidth="0.81" strokeLinecap="round" opacity=".7" />)}
     </svg>
   );
 }
