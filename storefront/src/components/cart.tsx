@@ -16,7 +16,7 @@ import { Stepper } from "@/components/stepper";
 import { petals } from "@/components/effects";
 import {
   type Buyer, type OrderResult, ApiError, COUNTRIES, PROVINCES, STATES, addressLines, api, countryName, deliveryPayload,
-  etransferAnswer, etransferFor, feeFor, squareFor, igHandle, igUrl, payMode, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
+  etransferAnswer, feeFor, squareFor, igHandle, igUrl, payMode, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -434,15 +434,13 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
   );
 }
 
-// Step 3 wrapper: shows only the ways to pay that work for the buyer's country. Canada: card / Apple Pay / Google
-// Pay (Square) and Interac e-Transfer; US: Square; everywhere else (and when Square is off): PayPal.
+// Step 3 wrapper: card / Apple Pay / Google Pay (Square) for every buyer. PayPal only shows if Square is switched off.
 type Method = "square" | "etransfer" | "paypal";
 function PayStep({ onDone }: { onDone: (d: Done) => void }) {
   const { shop, buyer } = useStore();
   const a = shop.artist;
   const methods: Method[] = [];
   if (squareFor(a, buyer)) methods.push("square");
-  if (etransferFor(a, buyer)) methods.push("etransfer");
   if (!methods.includes("square")) methods.push("paypal");
   const [choice, setChoice] = React.useState<Method>(methods[0]);
   const view = (m: Method, compact = false) =>

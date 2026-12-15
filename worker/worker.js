@@ -544,8 +544,8 @@ const SQUARE_HOLD_MS = 60 * 60 * 1000;
 const squareBase = (env) => (env.SQUARE_ENV === "production" ? "https://connect.squareup.com" : "https://connect.squareupsandbox.com");
 const squareReady = (env) => Boolean(env.SQUARE_ACCESS_TOKEN && env.SQUARE_LOCATION_ID && env.ORDERS);
 const squareOf = (settings) => ({ enabled: Boolean(settings && settings.square && settings.square.enabled === true) });
-// Who may pay with Square: Canada, the US and local pickup.
-const squareAllowed = (delivery) => delivery.method === "pickup" || (delivery.address && (delivery.address.country === "CA" || delivery.address.country === "US"));
+// Who may pay with Square: every country we ship to, and local pickup (prepareCart has already checked the address).
+const squareAllowed = (delivery) => Boolean(delivery && (delivery.method === "pickup" || (delivery.address && delivery.address.country)));
 const cents = (n) => Math.round(Number(n) * 100);
 async function square(env, method, path, body) {
   const res = await fetch(`${squareBase(env)}${path}`, {

@@ -132,9 +132,9 @@ export const etransferFor = (a: Artist, b: Buyer) => Boolean(etransferEmail(a)) 
 // e-Transfer security answer: the order number without the dash (banks allow letters and digits only).
 export const etransferAnswer = (number?: string) => String(number || "").replace(/[^A-Z0-9]/gi, "");
 
-// Square card checkout (cards, Apple Pay, Google Pay): switched on in the studio, for Canada, the US and pickup.
+// Square card checkout (cards, Apple Pay, Google Pay): switched on in the studio, for every country and pickup.
 // testOnly (Square sandbox): only people who opened the site with ?test see it, so real buyers never reach test payments.
-export const squareFor = (a: Artist, b: Buyer) => Boolean(a.square && a.square.enabled === true) && (!a.square?.testOnly || cartTest) && ["CAD", "USD"].includes(a.currency || "CAD") && (b.method === "pickup" || b.country === "CA" || b.country === "US");
+export const squareFor = (a: Artist, b: Buyer) => Boolean(a.square && a.square.enabled === true) && (!a.square?.testOnly || cartTest) && ["CAD", "USD"].includes(a.currency || "CAD") && (b.method === "pickup" || Boolean(b.country));
 
 export const payMode = (a: Artist) => (a.checkoutMode === "paypal" ? "paypal" : "paypalme");
 // The checkout server (Cloudflare Worker) address, when one is set and looks right.

@@ -41,7 +41,7 @@
     }
   ],
   "etransfer": {
-    "enabled": true,
+    "enabled": false,
     "email": "sruthiarts444@gmail.com"
   },
   "square": {
