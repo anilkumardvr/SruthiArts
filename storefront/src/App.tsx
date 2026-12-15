@@ -4,6 +4,7 @@ import { Auctions } from "@/components/auctions";
 import { CartPanel } from "@/components/cart";
 import { FairyDust } from "@/components/effects";
 import { Gallery } from "@/components/gallery";
+import { DoodleParade } from "@/components/doodle";
 import { About, Contact, Hero, SiteFooter, SiteHeader, TabBar } from "@/components/sections";
 import { Viewer } from "@/components/viewer";
 import { WinnerPay } from "@/components/pay";
@@ -52,6 +53,7 @@ function Storefront() {
         <About />
         <Contact />
       </main>
+      <DoodleParade />
       <SiteFooter />
       <TabBar />
       <Viewer />

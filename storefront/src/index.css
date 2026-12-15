@@ -280,5 +280,29 @@
   .doodle-heart-pop { opacity: 0; }
 }
 
+/* ---------- The parade along the bottom of the page ---------- */
+.parade-strip { position: relative; height: 92px; overflow: hidden; pointer-events: none; border-bottom: 1px dashed color-mix(in oklab, var(--rosegold) 45%, transparent); }
+.parade { position: absolute; bottom: 2px; left: 0; overflow: visible; animation: parade-walk 24s linear infinite; }
+@keyframes parade-walk { from { transform: translateX(100vw); } to { transform: translateX(-320px); } }
+.parade [class*="walk-"], .parade [class*="parade-"], .parade [class*="doodle-"] { transform-box: fill-box; }
+@keyframes walk-leg { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+.walk-a, .walk-b { transform-origin: 50% 0%; animation: walk-leg 0.36s ease-in-out infinite alternate; }
+.walk-b { animation-delay: -0.36s; }
+@keyframes walk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.2px); } }
+.walk-bob { animation: walk-bob 0.36s ease-in-out infinite; }
+.walk-bob-late { animation-delay: -0.12s; } .walk-bob-later { animation-delay: -0.24s; }
+@keyframes parade-brush { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+.parade-brush { transform-origin: 100% 30%; animation: parade-brush 0.72s ease-in-out infinite; }
+@keyframes parade-hair { 0%, 100% { transform: skewX(-4deg); } 50% { transform: skewX(4deg); } }
+.parade-hair { transform-origin: 0% 0%; animation: parade-hair 0.72s ease-in-out infinite; }
+.parade-cat-tail { transform-origin: 0% 100%; animation: doodle-cat-tail 1.4s ease-in-out infinite; }
+.parade-dog-tail { transform-origin: 0% 100%; animation: doodle-wag 0.3s ease-in-out infinite; }
+@keyframes parade-ear { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+.parade-ear { transform-origin: 30% 10%; animation: parade-ear 0.36s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .parade, .parade * { animation: none !important; }
+  .parade { left: 50%; transform: translateX(-50%); }
+}
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

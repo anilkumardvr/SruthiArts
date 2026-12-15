@@ -1,3 +1,5 @@
+import * as React from "react";
+
 // A small hand-drawn scene for the top of the page: a little artist painting at her easel while her cat and dog
 // keep her company. Pure SVG + CSS (see .doodle-* in index.css); everything is still when reduced motion is on.
 
@@ -147,5 +149,85 @@ export function ArtistDoodle({ className = "" }: { className?: string }) {
         <path className="doodle-heart-pop" d="M290 104 c-2.4 -4 -8 -1.6 -4.6 2.4 l4.6 4.6 l4.6 -4.6 c3.4 -4 -2.2 -6.4 -4.6 -2.4" fill="#e0789c" />
       </g>
     </svg>
+  );
+}
+
+// ---------- The parade: the little artist walks across the bottom of the page, her cat and dog trotting behind ----------
+const Legs = ({ legs, stroke = INK, width = 2.4 }: { legs: [number, number, number, boolean][]; stroke?: string; width?: number }) => (
+  <>{legs.map(([x, y, len, b], i) => <path key={i} className={b ? "walk-b" : "walk-a"} d={`M${x} ${y} L${x} ${y + len}`} stroke={stroke} strokeWidth={width} strokeLinecap="round" />)}</>
+);
+
+export function DoodleParade() {
+  const ref = React.useRef<SVGSVGElement>(null);
+  // Same walking pace on every screen: about 62 px a second, matching their steps.
+  React.useEffect(() => {
+    const set = () => { if (ref.current) ref.current.style.animationDuration = `${Math.round(((innerWidth + 320) / 62) * 10) / 10}s`; };
+    set();
+    addEventListener("resize", set);
+    return () => removeEventListener("resize", set);
+  }, []);
+  return (
+    <div aria-hidden="true" className="parade-strip -mx-4 sm:-mx-8">
+      <svg ref={ref} viewBox="0 0 300 86" className="parade" width="300" height="86">
+        {/* shadows */}
+        <ellipse cx="28" cy="80" rx="15" ry="2.6" fill={INK} opacity=".08" />
+        <ellipse cx="124" cy="80" rx="22" ry="2.6" fill={INK} opacity=".08" />
+        <ellipse cx="222" cy="80" rx="27" ry="2.6" fill={INK} opacity=".08" />
+
+        {/* the artist, walking left with her brush held up like a flag */}
+        <g className="walk-bob">
+          <path className="parade-hair" d="M30 13 C44 9 53 22 51 40 C50 52 55 58 51 63 C47 62 43 58 41 51 L36 30 Z" fill={INK} />
+          <Legs legs={[[25, 60, 15, false], [31, 60, 15, true]]} />
+          <path d="M22 37 Q28 35 34 37 L41 62 Q28 66 15 62 Z" fill="#e0789c" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+          <circle cx="25" cy="52" r="1.6" fill="#f2b544" /><circle cx="32" cy="56" r="1.4" fill="#7bb48a" />
+          <path className="walk-b" d="M32 41 L38 52" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+          <g className="parade-brush">
+            <path d="M24 41 L12 46" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="11" cy="46" r="2.6" fill="#f6d2bd" stroke={INK} strokeWidth="1.5" />
+            <path d="M11 46 L5 26" stroke="#c8927a" strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M5.4 27 L4 21" stroke="#e0789c" strokeWidth="4" strokeLinecap="round" />
+          </g>
+          <circle cx="28" cy="24" r="13" fill="#f6d2bd" stroke={INK} strokeWidth="2" />
+          <path d="M15 22 C14 9 31 5 41 14 C43 21 42 29 39 36 C37 27 31 18 23 19.5 C20 20 17 21 15 22 Z" fill={INK} />
+          <g transform="translate(38 12)"><circle cx="0" cy="-2.4" r="2" fill="#e0789c" /><circle cx="2.3" cy="-.6" r="2" fill="#e0789c" /><circle cx="1.4" cy="2" r="2" fill="#e0789c" /><circle cx="-1.4" cy="2" r="2" fill="#e0789c" /><circle cx="-2.3" cy="-.6" r="2" fill="#e0789c" /><circle r="1.3" fill="#f2b544" /></g>
+          <g className="doodle-blink"><ellipse cx="20" cy="25" rx="1.8" ry="2.3" fill={INK} /></g>
+          <circle cx="22" cy="30" r="2.6" fill="#e0789c" opacity=".45" />
+          <path d="M16 30 Q18.5 32.6 21 30.4" fill="none" stroke={INK} strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+
+        {/* the cat, tail up */}
+        <g className="walk-bob walk-bob-late">
+          <path className="parade-cat-tail" d="M140 56 C152 52 152 36 145 32" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+          <path className="parade-cat-tail" d="M140 56 C152 52 152 36 145 32" fill="none" stroke="#f4c89a" strokeWidth="2.4" strokeLinecap="round" />
+          <Legs legs={[[110, 64, 13, false], [116, 64, 13, true], [132, 64, 13, true], [138, 64, 13, false]]} width={4.2} />
+          <Legs legs={[[110, 64, 12.6, false], [116, 64, 12.6, true], [132, 64, 12.6, true], [138, 64, 12.6, false]]} stroke="#f4c89a" width={2} />
+          <ellipse cx="125" cy="60" rx="19" ry="10.5" fill="#f4c89a" stroke={INK} strokeWidth="2" />
+          <path d="M122 51 q2 4 0 7 M128 51 q2 4 0 7" fill="none" stroke="#d99a62" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M97 42 L99 32 L105 40 Z M106 40 L111 31 L113 42 Z" fill="#f4c89a" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          <circle cx="104" cy="49" r="10" fill="#f4c89a" stroke={INK} strokeWidth="2" />
+          <g className="doodle-blink doodle-blink-late"><ellipse cx="100" cy="48" rx="1.7" ry="2.2" fill={INK} /></g>
+          <path d="M94.5 51.5 l2.4 0 l-1.2 1.6 Z" fill="#e0789c" />
+          <path d="M86 50 L94 51 M86 54 L94 53" stroke={INK} strokeWidth="1" strokeLinecap="round" opacity=".7" />
+          <circle cx="102" cy="53.5" r="2" fill="#e0789c" opacity=".35" />
+        </g>
+
+        {/* the dog, tongue out, tail going */}
+        <g className="walk-bob walk-bob-later">
+          <path className="parade-dog-tail" d="M245 54 q9 -5 8 -16" fill="none" stroke={INK} strokeWidth="5.4" strokeLinecap="round" />
+          <path className="parade-dog-tail" d="M245 54 q9 -5 8 -16" fill="none" stroke="#fff4ea" strokeWidth="2.6" strokeLinecap="round" />
+          <Legs legs={[[206, 64, 13, false], [213, 64, 13, true], [233, 64, 13, true], [240, 64, 13, false]]} width={4.6} />
+          <Legs legs={[[206, 64, 12.6, false], [213, 64, 12.6, true], [233, 64, 12.6, true], [240, 64, 12.6, false]]} stroke="#fff4ea" width={2.4} />
+          <ellipse cx="223" cy="59" rx="23" ry="12" fill="#fff4ea" stroke={INK} strokeWidth="2" />
+          <ellipse cx="231" cy="54" rx="7" ry="4.5" fill="#c9926b" opacity=".75" />
+          <circle cx="200" cy="45" r="12" fill="#fff4ea" stroke={INK} strokeWidth="2" />
+          <g className="parade-ear"><ellipse cx="207" cy="44" rx="4.6" ry="9" transform="rotate(-14 207 44)" fill="#c9926b" stroke={INK} strokeWidth="1.8" /></g>
+          <g className="doodle-blink doodle-blink-later"><circle cx="196" cy="43" r="1.9" fill={INK} /></g>
+          <ellipse cx="188.5" cy="47.5" rx="2.6" ry="2" fill={INK} />
+          <path d="M189 50.5 q3 2.5 6 0.5" fill="none" stroke={INK} strokeWidth="1.3" strokeLinecap="round" />
+          <path className="doodle-tongue" d="M190.5 51.5 q1.5 6 4 0.4" fill="#e0789c" stroke={INK} strokeWidth="1" />
+          <circle cx="198" cy="50" r="2" fill="#e0789c" opacity=".35" />
+        </g>
+      </svg>
+    </div>
   );
 }
