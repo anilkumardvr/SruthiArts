@@ -3,6 +3,7 @@ import { Copy, LayoutGrid, ShoppingCart, UserRound, Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ArtistDoodle } from "@/components/doodle";
 import { FadeImage } from "@/components/fade-image";
 import { InstagramIcon } from "@/components/icons";
 import { DEFAULT_PAGES, igHandle, igUrl, isAuction, isSold, mailto, reduceMotion, text } from "@/lib/shop";
@@ -109,6 +110,7 @@ export function Hero() {
           <Button asChild size="lg"><a href="#gallery">Browse the shop</a></Button>
           {ig && <Button asChild size="lg" variant="outline"><a href={igUrl(shop.artist)} target="_blank" rel="noopener"><InstagramIcon /> Follow on Instagram</a></Button>}
         </div>
+        <ArtistDoodle className="mt-8 max-w-[380px]" />
       </div>
       <figure ref={artRef} aria-hidden="true" className="mx-auto w-full max-w-[380px] md:max-w-[420px]">
         {piece && (
