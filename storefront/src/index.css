@@ -281,7 +281,7 @@
 }
 
 /* ---------- The parade along the bottom of the page ---------- */
-.parade-strip { position: relative; height: 92px; overflow: hidden; pointer-events: none; border-bottom: 1px dashed color-mix(in oklab, var(--rosegold) 45%, transparent); }
+.parade-strip { position: relative; height: 172px; overflow: hidden; pointer-events: none; border-bottom: 1px dashed color-mix(in oklab, var(--rosegold) 45%, transparent); }
 .parade { position: absolute; bottom: 2px; left: 0; overflow: visible; animation: parade-walk 24s linear infinite; }
 @keyframes parade-walk { from { transform: translateX(100vw); } to { transform: translateX(-320px); } }
 .parade [class*="walk-"], .parade [class*="parade-"], .parade [class*="doodle-"] { transform-box: fill-box; }
@@ -299,7 +299,32 @@
 .parade-dog-tail { transform-origin: 0% 100%; animation: doodle-wag 0.3s ease-in-out infinite; }
 @keyframes parade-ear { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
 .parade-ear { transform-origin: 30% 10%; animation: parade-ear 0.36s ease-in-out infinite; }
+/* The fairground behind them. */
+.fair { position: absolute; inset: auto 0 0 0; width: 100%; height: 160px; opacity: 0.9; }
+@media (max-width: 640px) { .parade-strip { height: 150px; } .fair { height: 128px; } }
+/* A soft white halo keeps the walkers readable in front of the stalls. */
+.parade { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px rgba(255, 255, 255, 0.9)); }
+.fair-wheel { transform-origin: 85px 64px; animation: fair-spin 22s linear infinite; }
+@keyframes fair-spin { to { transform: rotate(360deg); } }
+@keyframes fair-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.fair-bulb { animation: fair-twinkle 1.5s ease-in-out infinite; }
+.fair-flag, .fair-bob, .fair-balloon, .fair-up, .fair-down, .fair-pop { transform-box: fill-box; }
+@keyframes fair-flag { 0%, 100% { transform: skewY(0) rotate(0); } 50% { transform: skewY(6deg) rotate(3deg); } }
+.fair-flag { transform-origin: 0% 0%; animation: fair-flag 2.2s ease-in-out infinite; }
+@keyframes fair-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.fair-bob { animation: fair-bob 2.6s ease-in-out infinite; }
+@keyframes fair-balloon { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4px) rotate(2deg); } }
+.fair-balloon { transform-origin: 50% 100%; animation: fair-balloon 3s ease-in-out infinite; }
+@keyframes fair-updown { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(5px); } }
+.fair-up { animation: fair-updown 2.4s ease-in-out infinite; }
+.fair-down { animation: fair-updown 2.4s ease-in-out -1.2s infinite; }
+@keyframes fair-pop { 0%, 60%, 100% { transform: translateY(0); opacity: 0; } 70% { opacity: 1; } 80% { transform: translateY(-9px); opacity: 1; } 95% { transform: translateY(0); opacity: 0.6; } }
+.fair-pop { animation: fair-pop 1.8s ease-out infinite; }
+@keyframes fair-cloud { from { transform: translateX(-40px); } to { transform: translateX(40px); } }
+.fair-cloud { animation: fair-cloud 18s ease-in-out infinite alternate; }
+
 @media (prefers-reduced-motion: reduce) {
+  .fair * { animation: none !important; }
   .parade, .parade * { animation: none !important; }
   .parade { left: 50%; transform: translateX(-50%); }
 }
