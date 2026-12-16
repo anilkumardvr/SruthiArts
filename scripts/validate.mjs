@@ -74,7 +74,7 @@ if (data) {
   }
   if (a.music !== undefined) {
     if (typeof a.music !== "object" || a.music === null) errors.push("content/settings.json: music must be { enabled, file }");
-    else if (a.music.file && !/^music\/[A-Za-z0-9._-]+\.(mp3|m4a|aac)$/.test(a.music.file)) errors.push("content/settings.json: music.file must be a file in site/music/");
+    else if (a.music.file && !/^music\/(library\/)?[A-Za-z0-9._-]+\.(mp3|m4a|aac)$/.test(a.music.file)) errors.push("content/settings.json: music.file must be a file in site/music/");
     else if (a.music.file && !existsSync(`site/${a.music.file}`)) errors.push(`content/settings.json: music file site/${a.music.file} is missing`);
   }
   if (a.season !== undefined) {

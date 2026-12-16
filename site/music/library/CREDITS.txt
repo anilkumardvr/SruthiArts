@@ -1,0 +1,8 @@
+SruthiArts piano library
+
+Morning Light, Snowy Window, Paper Lanterns and Quiet Garden are original pieces composed for
+SruthiArts (17222980 Canada Inc.). Free to use on the SruthiArts website.
+
+Piano sound: FluidR3_GM acoustic grand piano samples by Frank Wen, packaged by Benjamin Gleitzman
+(github.com/gleitz/midi-js-soundfonts), licensed under Creative Commons Attribution 3.0
+(https://creativecommons.org/licenses/by/3.0/).

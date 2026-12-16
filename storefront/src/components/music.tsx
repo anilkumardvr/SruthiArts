@@ -94,7 +94,7 @@ export function MusicButton() {
         }} />
       )}
       <button type="button" onClick={toggle} className={`music-btn ${on ? "is-on" : ""}`} aria-pressed={on} aria-label={on ? "Turn background music off" : src ? "Play background music" : "Choose a song from this device to try"} title={on ? "Music on" : "Music off"}>
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
           <path d="M9 17.5V6.2l10-2.2v11.3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           <circle cx="6.6" cy="17.6" r="2.6" fill="currentColor" /><circle cx="16.6" cy="15.4" r="2.6" fill="currentColor" />
         </svg>

@@ -1248,11 +1248,38 @@
         el("small", { text: "Shown above the headline while a seasonal look is on. Leave empty for none." })));
   }
 
-  // Background music: an audio file kept in the site (site/music/), played only when a visitor taps the
-  // music button in the header. Uploads straight away; save the settings to switch it on or off.
+  // Background music: pick one of the free piano pieces that come with the site (site/music/library/),
+  // or upload your own track (site/music/). The shop plays the chosen one softly by default.
+  const MUSIC_LIBRARY = [
+    ["music/library/morning-light.mp3", "Morning Light", "Gentle and bright, flowing piano. 2 min."],
+    ["music/library/snowy-window.mp3", "Snowy Window", "Calm and a little wistful, good for winter. 2½ min."],
+    ["music/library/paper-lanterns.mp3", "Paper Lanterns", "A light, sweet little waltz. 1½ min."],
+    ["music/library/quiet-garden.mp3", "Quiet Garden", "Slow, spacious and peaceful. 2½ min."],
+  ];
   function musicCard(d, dirty) {
     const mu = () => (d.music = d.music && typeof d.music === "object" ? d.music : { enabled: false, file: "" });
-    const name = el("p", { class: "muted", style: "margin:0", text: d.music && d.music.file ? `Current track: ${d.music.file.replace(/^music\//, "")}` : "No track uploaded yet." });
+    const cur = () => (d.music && d.music.file) || "";
+    let uploaded = cur() && !cur().startsWith("music/library/") ? cur() : (d.music && d.music.uploaded) || "";
+    const player = new Audio(); player.preload = "none"; player.volume = 0.6;
+    let playing = null;
+    const playBtns = [];
+    const preview = (file, btn) => {
+      if (playing === file) { player.pause(); playing = null; playBtns.forEach((b) => (b.textContent = "▶ Listen")); return; }
+      player.src = `../${file}`; player.currentTime = 0; player.play().catch(() => toast("Couldn't play that track here.", "err"));
+      playing = file; playBtns.forEach((b) => (b.textContent = "▶ Listen")); btn.textContent = "❚❚ Stop";
+    };
+    const list = el("div", { class: "music-pick" });
+    const option = (file, label, sub) => {
+      const btn = el("button", { type: "button", class: "link", onclick: (e) => { e.preventDefault(); preview(file, btn); } }, "▶ Listen");
+      playBtns.push(btn);
+      return el("label", { class: "music-opt" },
+        el("input", { type: "radio", name: "music-track", value: file, checked: cur() === file, onchange: () => { mu().file = file; if (!mu().enabled) { mu().enabled = true; sw.checked = true; } dirty(); } }),
+        el("span", {}, el("b", { text: label }), el("small", { text: sub })), btn);
+    };
+    const draw = () => {
+      list.replaceChildren(...MUSIC_LIBRARY.map(([f, l, sub]) => option(f, l, sub)),
+        ...(uploaded ? [option(uploaded, "Your uploaded track", uploaded.replace(/^music\//, ""))] : []));
+    };
     const status = el("small", { class: "muted" });
     const pick = el("input", { type: "file", accept: "audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,.mp3,.m4a,.aac", hidden: true, onchange: async (e) => {
       const f = e.target.files && e.target.files[0];
@@ -1264,21 +1291,21 @@
       status.textContent = "Uploading…";
       try {
         await putFile(`site/${file}`, await blobToB64(f), "Admin: upload background music");
-        mu().file = file; mu().enabled = true; sw.checked = true;
-        name.textContent = `Current track: ${f.name}`; upBtn.textContent = "Replace track";
-        status.textContent = "Uploaded. Save settings to put it on the shop.";
+        uploaded = file; mu().file = file; mu().uploaded = file; mu().enabled = true; sw.checked = true;
+        draw();
+        status.textContent = "Uploaded and selected. Save settings to put it on the shop.";
         dirty();
       } catch (err) { status.textContent = ""; toast(`Upload failed: ${err.message || err}`, "err"); }
     } });
-    const upBtn = el("button", { class: "btn light", onclick: () => pick.click() }, d.music && d.music.file ? "Replace track" : "Upload track (MP3)");
-    const sw = el("input", { type: "checkbox", checked: Boolean(d.music && d.music.enabled && d.music.file), onchange: (e) => { mu().enabled = e.target.checked; dirty(); } });
+    const sw = el("input", { type: "checkbox", checked: Boolean(d.music && d.music.enabled && d.music.file), onchange: (e) => { mu().enabled = e.target.checked; if (e.target.checked && !mu().file) { mu().file = MUSIC_LIBRARY[0][0]; draw(); } dirty(); } });
+    draw();
     return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Background music" }),
-      el("p", { class: "muted", style: "margin:0", text: "Music plays softly on a loop when someone opens the shop (phones and browsers start it at their first tap). Visitors can turn it off with the music button at the top. Use only music you made or have a licence to use on a business website." }),
-      name,
+      el("p", { class: "muted", style: "margin:0", text: "Plays softly on a loop when someone opens the shop (phones start it at their first tap). Visitors can turn it off with the small music button at the top. Pick a free piano piece below, or upload your own." }),
+      el("label", { class: "switch" }, sw, el("span", { text: "Play music on the shop" })),
+      list,
       el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" },
-        upBtn,
-        el("a", { class: "link", href: "../?music=try", target: "_blank", rel: "noopener" }, "Try a song from this device"), status, pick),
-      el("label", { class: "switch" }, sw, el("span", { text: "Play music on the shop" })));
+        el("button", { class: "btn light", onclick: () => pick.click() }, "Upload your own track (MP3)"), status, pick),
+      el("small", { class: "muted", text: "The four piano pieces are original and free to use on this shop. For your own uploads, use only music you made or have a licence for." }));
   }
 
   // GST/HST: charged on Canadian orders (items + delivery) at the buyer's province rate. Needs the business's
