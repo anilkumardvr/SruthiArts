@@ -1,10 +1,8 @@
 import * as React from "react";
 import { useStore } from "@/store";
 
-// Background music: a small button in the header. It never starts by itself (browsers block sound
-// until a visitor taps something, and surprise music puts shoppers off). Tapping it plays the track
-// quietly on a loop and fades it in; the choice is remembered on this device, so a visitor who turned
-// it on hears it again from their first tap on their next visit.
+// Background music with an on/off button in the header. It plays by default (from the first moment the
+// browser allows sound), quietly on a loop with a fade-in. Turning it off is remembered on this device.
 //
 // The track is the one uploaded in the Studio (settings.music.file). With no track set, the button only
 // appears at ?music=try, where it opens a file from this device and plays it here only: nothing is uploaded.
@@ -49,13 +47,26 @@ export function MusicButton() {
     fade(a, 0, 500, () => a.pause());
   }, []);
 
-  // Someone who turned the music on last time hears it again from their first tap anywhere.
+  // Music is on by default: it starts as soon as the browser allows. Browsers block sound until the
+  // visitor interacts with the page, so if the first try is blocked it starts on their first tap, click
+  // or key press anywhere. A visitor who turned it off stays off on this device.
   React.useEffect(() => {
-    if (!src || safeGet() !== "on") return;
-    const go = () => { play(); window.removeEventListener("pointerdown", go); window.removeEventListener("keydown", go); };
-    window.addEventListener("pointerdown", go, { once: true });
-    window.addEventListener("keydown", go, { once: true });
-    return () => { window.removeEventListener("pointerdown", go); window.removeEventListener("keydown", go); };
+    if (!src || safeGet() === "off") return;
+    let started = false;
+    const go = (e?: Event) => {
+      if (started) return;
+      if (e && e.target instanceof Element && e.target.closest(".music-btn")) return; // the button handles itself
+      started = true; off(); play();
+    };
+    const evs = ["pointerdown", "keydown", "touchend"] as const;
+    const off = () => evs.forEach((t) => window.removeEventListener(t, go, true));
+    evs.forEach((t) => window.addEventListener(t, go, true));
+    const a = audio.current;
+    if (a) {
+      a.volume = 0;
+      a.play().then(() => { started = true; off(); setOn(true); fade(a, VOL, 1500); }).catch(() => { /* waits for the first tap */ });
+    }
+    return off;
   }, [src, play]);
 
   // Quiet while the tab is hidden; back on when it returns.
@@ -73,7 +84,7 @@ export function MusicButton() {
   };
   return (
     <>
-      <audio ref={audio} src={src || undefined} loop preload="none" />
+      <audio ref={audio} src={src || undefined} loop preload="auto" />
       {tryMode && (
         <input ref={picker} type="file" accept="audio/*" hidden onChange={(e) => {
           const f = e.target.files && e.target.files[0];

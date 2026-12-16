@@ -1273,7 +1273,7 @@
     const upBtn = el("button", { class: "btn light", onclick: () => pick.click() }, d.music && d.music.file ? "Replace track" : "Upload track (MP3)");
     const sw = el("input", { type: "checkbox", checked: Boolean(d.music && d.music.enabled && d.music.file), onchange: (e) => { mu().enabled = e.target.checked; dirty(); } });
     return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Background music" }),
-      el("p", { class: "muted", style: "margin:0", text: "Visitors see a small music button at the top of the shop. Music plays softly on a loop only after they tap it. Use only music you made or have a licence to use on a business website." }),
+      el("p", { class: "muted", style: "margin:0", text: "Music plays softly on a loop when someone opens the shop (phones and browsers start it at their first tap). Visitors can turn it off with the music button at the top. Use only music you made or have a licence to use on a business website." }),
       name,
       el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" },
         upBtn,
