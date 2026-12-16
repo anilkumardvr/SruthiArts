@@ -64,7 +64,7 @@
 
 @layer base {
   * { @apply border-border outline-ring/50; }
-  html { scroll-behavior: smooth; scroll-padding-top: 104px; -webkit-text-size-adjust: 100%; }
+  html { scroll-behavior: smooth; scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     background:
@@ -442,7 +442,7 @@ html[data-season="christmas"] .fair-road, html[data-season="winter"] .fair-road 
 @keyframes fx-spin { from { transform: rotate(-35deg) scale(1); } to { transform: rotate(35deg) scale(0.9); } }
 
 /* Christmas lights hanging under the header. */
-.header-lights { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 24px; pointer-events: none; overflow: hidden; }
+.header-lights { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 16px; pointer-events: none; overflow: hidden; }
 /* Pale header bar tinted by the season. */
 :root { --header-bg: #fde8ef; }
 html[data-season="christmas"] { --header-bg: #fdeceb; }
@@ -451,7 +451,7 @@ html[data-season="spring"] { --header-bg: #eef8e9; }
 html[data-season="summer"] { --header-bg: #fff3d6; }
 html[data-season="autumn"] { --header-bg: #fbe8d6; }
 /* The garland lives inside the tinted bar, so nothing on the page shows through between the bulbs. */
-.site-header { background: color-mix(in srgb, var(--header-bg) 97%, transparent); padding-bottom: 24px; box-shadow: 0 1px 0 color-mix(in srgb, var(--header-bg) 60%, #b98a96 40%), 0 6px 14px -10px rgba(80, 40, 50, .25); }
+.site-header { background: color-mix(in srgb, var(--header-bg) 97%, transparent); box-shadow: 0 1px 0 color-mix(in srgb, var(--header-bg) 70%, #b98a96 30%); }
 @keyframes trim-sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 .trim-sway { transform-box: fill-box; transform-origin: 50% 0%; animation: trim-sway 3s ease-in-out infinite; }
 @keyframes season-twinkle { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 3px currentColor); } 50% { opacity: 0.45; filter: none; } }

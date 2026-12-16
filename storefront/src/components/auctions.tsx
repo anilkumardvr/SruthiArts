@@ -340,7 +340,7 @@ export function Auctions() {
   if (!on || !anyLive) return null;
   const cur = shown.find((x) => x.p.id === openId);
   return (
-    <section ref={sectionRef} id="auctions" aria-labelledby="auctions-title" className="relative isolate mx-auto max-w-[1180px] scroll-mt-24 py-6">
+    <section ref={sectionRef} id="auctions" aria-labelledby="auctions-title" className="relative isolate mx-auto max-w-[1180px] scroll-mt-16 py-6">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         {PETALS.map((pt, k) => <span key={k} className="petal" style={{ left: pt.left, "--s": `${pt.s}px`, "--t": `${pt.t}s`, "--d": `${pt.d}s`, "--dx": `${pt.dx}px` } as React.CSSProperties} />)}
       </div>

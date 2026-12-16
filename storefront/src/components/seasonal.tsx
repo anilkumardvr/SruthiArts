@@ -319,15 +319,16 @@ function TrimItem({ season, i, color }: { season: Season; i: number; color: stri
   );
 }
 export function HeaderTrim({ season }: { season: Season }) {
+  // A fine string draped along the very top edge of the bar, small ornaments, clear of the logo and menu.
   const { cord, colors } = TRIM[season];
-  const W = season === "summer" ? 34 : season === "winter" ? 30 : 50;
+  const W = season === "summer" ? 30 : 44;
   const n = Math.ceil(3200 / W);
-  const dip = season === "summer" ? 4 : 12;
+  const dip = season === "summer" ? 3 : 6;
   return (
-    <svg aria-hidden="true" className="header-lights" width="100%" height="24">
-      <path d={`M0 4 ${Array.from({ length: n }, (_, i) => `Q${i * W + W / 2} ${4 + dip} ${(i + 1) * W} 4`).join(" ")}`} fill="none" stroke={cord} strokeWidth="1.4" />
+    <svg aria-hidden="true" className="header-lights" width="100%" height="16">
+      <path d={`M0 1 ${Array.from({ length: n }, (_, i) => `Q${i * W + W / 2} ${1 + dip * 2} ${(i + 1) * W} 1`).join(" ")}`} fill="none" stroke={cord} strokeOpacity=".7" strokeWidth="1" />
       {Array.from({ length: n }, (_, i) => (
-        <g key={i} transform={`translate(${i * W + W / 2} ${4 + dip / 2 + (season === "summer" ? 0 : 2)})`}>
+        <g key={i} transform={`translate(${i * W + W / 2} ${1 + dip - (season === "summer" ? 0 : 0.5)}) scale(.62)`}>
           <TrimItem season={season} i={i} color={colors[i % colors.length]} />
         </g>
       ))}

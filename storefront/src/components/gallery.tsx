@@ -30,7 +30,7 @@ export function Gallery() {
   };
 
   return (
-    <section id="gallery" aria-labelledby="gallery-title" className="mx-auto max-w-[1180px] scroll-mt-24 py-6">
+    <section id="gallery" aria-labelledby="gallery-title" className="mx-auto max-w-[1180px] scroll-mt-16 py-6">
       <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <h2 id="gallery-title" className="text-[2.2rem] leading-none">Shop</h2>
         <ToggleGroup
