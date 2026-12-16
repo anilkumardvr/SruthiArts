@@ -38,7 +38,7 @@ export function SiteHeader() {
   const ig = igHandle(shop.artist);
   const season = useSeason();
   return (
-    <header className="bg-background/80 sticky top-0 z-40 -mx-4 border-b border-transparent px-4 backdrop-blur-md supports-[backdrop-filter]:bg-background/65 sm:-mx-8 sm:px-8">
+    <header className="site-header sticky top-0 z-40 -mx-4 border-b border-transparent px-4 backdrop-blur-md sm:-mx-8 sm:px-8">
       <HeaderTrim season={season} />
       <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-4">
         <a href="#top" aria-label="Sruthi Arts, back to top" className="font-wordmark wordmark-strong text-foreground text-xl tracking-[0.28em] no-underline sm:text-2xl">

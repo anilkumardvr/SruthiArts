@@ -278,16 +278,57 @@ export function SeasonFX({ season }: { season: Season }) {
 }
 
 // ---------- Christmas lights hanging under the header ----------
-export function HeaderTrim({ season }: { season: Season }) {
-  if (season !== "christmas") return null;
-  const bulbs = Array.from({ length: 28 }, (_, i) => i);
+// A garland hanging under the header, a different one for each season. Drawn tile by tile at
+// real pixel size (no stretching), so shapes keep their proportions on phones and wide screens.
+const TRIM: Record<Season, { cord: string; colors: string[] }> = {
+  classic: { cord: "#d9a3b4", colors: ["#f7a8c0", "#ffd1a8", "#c9b6ef", "#a8dcc6", "#ffe08a"] },
+  christmas: { cord: "#2f5d3a", colors: ["#e53935", "#f2c94c", "#43a047", "#1e88e5", "#fb8c00"] },
+  winter: { cord: "#9fbcd6", colors: ["#ffffff", "#cfe6fb", "#a9cdef"] },
+  spring: { cord: "#7bb48a", colors: ["#f7a8c0", "#ffe08a", "#c9b6ef", "#ffffff", "#f49ab4"] },
+  summer: { cord: "#c58b4a", colors: ["#fb923c", "#ffd36b", "#4fc3d9", "#f87171", "#7bd389"] },
+  autumn: { cord: "#8a5a3c", colors: ["#e07a3c", "#c0392b", "#f2b544", "#b8541f", "#d98e2b"] },
+};
+function TrimItem({ season, i, color }: { season: Season; i: number; color: string }) {
+  const d = { animationDelay: `${(i % 5) * 0.3}s` };
+  if (season === "summer") return <path className="trim-sway" style={d} d="M-8 -1 L8 -1 L0 13 Z" fill={color} stroke="#00000022" strokeWidth=".6" />;
+  if (season === "winter") return i % 2 ? (
+    <g className="trim-sway" style={d} stroke={color === "#ffffff" ? "#bcd6ec" : color} strokeWidth="1.5" strokeLinecap="round">
+      <path d="M0 1 L0 13 M-5.2 4 L5.2 10 M-5.2 10 L5.2 4" /><circle cx="0" cy="7" r="1.4" fill="#fff" stroke="none" />
+    </g>
+  ) : <path d="M-2.4 0 L2.4 0 L0 9 Z" fill="#e6f2fc" stroke="#bcd6ec" strokeWidth=".6" />;
+  if (season === "spring") return (
+    <g className="trim-sway" style={d}>
+      <path d="M-6 2 q-3 -3 -6 0 q3 3 6 0" fill="#8fcf9a" />
+      {[0, 72, 144, 216, 288].map((r) => <ellipse key={r} cx="0" cy="3.2" rx="2.4" ry="3.2" transform={`translate(0 5) rotate(${r})`} fill={color} stroke={color === "#ffffff" ? "#e5c7d2" : "none"} strokeWidth=".5" />)}
+      <circle cx="0" cy="5" r="1.8" fill="#f2b544" />
+    </g>
+  );
+  if (season === "autumn") return i % 4 === 3 ? (
+    <g className="trim-sway" style={d}><ellipse cx="0" cy="8" rx="3.2" ry="4" fill="#b07a52" /><path d="M-3.6 5 Q0 1 3.6 5 Z" fill="#7a4a2e" /><path d="M0 1 L0 3" stroke="#7a4a2e" strokeWidth="1.2" /></g>
+  ) : (
+    <g className="trim-sway" style={d}>
+      <path d="M0 13 L0 10 M0 10 L-6 8 L-4 6 L-7 3 L-3 3.5 L-2 0 L0 2.5 L2 0 L3 3.5 L7 3 L4 6 L6 8 Z" fill={color} stroke="#00000026" strokeWidth=".6" strokeLinejoin="round" />
+    </g>
+  );
+  // classic and christmas: little bulbs (pastel for classic)
   return (
-    <svg aria-hidden="true" className="header-lights" viewBox="0 0 1400 26" preserveAspectRatio="none">
-      <path d={`M0 4 ${bulbs.map((i) => `Q${i * 50 + 25} 16 ${(i + 1) * 50} 4`).join(" ")}`} fill="none" stroke="#2f5d3a" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-      {bulbs.map((i) => (
-        <g key={i} transform={`translate(${i * 50 + 25} 11)`}>
-          <rect x="-2" y="-1" width="4" height="3.5" fill="#2f5d3a" />
-          <ellipse className="season-bulb" style={{ animationDelay: `${(i % 5) * 0.3}s` }} cy="7" rx="3.6" ry="5.4" fill={["#e53935", "#f2c94c", "#43a047", "#1e88e5", "#fb8c00"][i % 5]} />
+    <g>
+      <rect x="-2" y="-1" width="4" height="3.5" fill={season === "classic" ? "#d9a3b4" : "#2f5d3a"} />
+      <ellipse className="season-bulb" style={d} cy="7" rx="3.6" ry="5.4" fill={color} />
+    </g>
+  );
+}
+export function HeaderTrim({ season }: { season: Season }) {
+  const { cord, colors } = TRIM[season];
+  const W = season === "summer" ? 34 : season === "winter" ? 30 : 50;
+  const n = Math.ceil(3200 / W);
+  const dip = season === "summer" ? 4 : 12;
+  return (
+    <svg aria-hidden="true" className="header-lights" width="100%" height="24">
+      <path d={`M0 4 ${Array.from({ length: n }, (_, i) => `Q${i * W + W / 2} ${4 + dip} ${(i + 1) * W} 4`).join(" ")}`} fill="none" stroke={cord} strokeWidth="1.4" />
+      {Array.from({ length: n }, (_, i) => (
+        <g key={i} transform={`translate(${i * W + W / 2} ${4 + dip / 2 + (season === "summer" ? 0 : 2)})`}>
+          <TrimItem season={season} i={i} color={colors[i % colors.length]} />
         </g>
       ))}
     </svg>

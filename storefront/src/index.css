@@ -437,7 +437,17 @@ html[data-season="christmas"] .fair-road, html[data-season="winter"] .fair-road 
 @keyframes fx-spin { from { transform: rotate(-35deg) scale(1); } to { transform: rotate(35deg) scale(0.9); } }
 
 /* Christmas lights hanging under the header. */
-.header-lights { position: absolute; left: 0; right: 0; bottom: -18px; width: 100%; height: 22px; pointer-events: none; }
+.header-lights { position: absolute; left: 0; right: 0; bottom: -20px; width: 100%; height: 24px; pointer-events: none; overflow: hidden; }
+/* Pale header bar tinted by the season. */
+:root { --header-bg: #fde8ef; }
+html[data-season="christmas"] { --header-bg: #fdeceb; }
+html[data-season="winter"] { --header-bg: #e8f2fb; }
+html[data-season="spring"] { --header-bg: #eef8e9; }
+html[data-season="summer"] { --header-bg: #fff3d6; }
+html[data-season="autumn"] { --header-bg: #fbe8d6; }
+.site-header { background: color-mix(in srgb, var(--header-bg) 92%, transparent); }
+@keyframes trim-sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+.trim-sway { transform-box: fill-box; transform-origin: 50% 0%; animation: trim-sway 3s ease-in-out infinite; }
 @keyframes season-twinkle { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 3px currentColor); } 50% { opacity: 0.45; filter: none; } }
 .season-bulb { animation: season-twinkle 1.6s ease-in-out infinite; }
 .season-star { transform-box: fill-box; transform-origin: center; animation: season-star 2.4s ease-in-out infinite; }
@@ -473,6 +483,7 @@ html[data-season="autumn"] { --room-wall: #f9e6d3; --room-dot: #efcfae; --room-r
 
 @media (prefers-reduced-motion: reduce) {
   .season-fx { display: none; }
+  .trim-sway { animation: none !important; }
   .win-fall, .win-bird, .win-cloud, .season-steam, .curtain-l, .curtain-r { animation: none !important; }
   .season-bulb, .season-star, .season-sun, .season-ball, .season-tulip, .season-butterfly, .season-scarf { animation: none !important; }
 }

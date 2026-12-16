@@ -176,7 +176,7 @@ export function DoodleParade() {
   }, []);
   return (
     <div aria-hidden="true" className="parade-strip -mx-4 sm:-mx-8">
-      <FairBackdrop />
+      <FairBackdrop season={season} />
       <SeasonFX season={season} />
       <div className="fair-road" />
       <svg ref={ref} viewBox="0 0 300 86" className="parade" width="240" height="69">
@@ -323,7 +323,119 @@ function Drop({ x, y, color, s = 1, anim, delay = 0, dist }: { x: number; y: num
   );
 }
 
-export function FairBackdrop() {
+// Seasonal dressing for the fair: trees in the gaps between stalls (behind), and snow caps,
+// pumpkins, tulips or sunflowers in front. Same 1200×150 viewBox as the fair.
+const FAIR_TREES: [number, number][] = [[140, 1.5], [304, 1.15], [546, 1.35], [640, 1.55], [798, 1.1], [916, 1.2], [1032, 1.6], [1194, 1.3]];
+function FairTree({ x, s, season, k }: { x: number; s: number; season: Season; k: number }) {
+  const snowy = season === "christmas" || season === "winter";
+  if (snowy) return (
+    <g transform={`translate(${x} 146) scale(${s})`}>
+      <rect x="-2" y="-8" width="4" height="8" fill="#8a5a3c" />
+      <path d="M0 -50 L14 -30 L8 -30 L18 -16 L11 -16 L22 -6 L-22 -6 L-11 -16 L-18 -16 L-8 -30 L-14 -30 Z" fill="#3c8a5a" {...OUT} strokeWidth={0.6} />
+      <path d="M0 -50 L7 -40 Q0 -37 -7 -40 Z M-11 -30 Q0 -26 11 -30 L14 -28 Q0 -22 -14 -28 Z M-15 -16 Q0 -12 15 -16 L18 -14 Q0 -8 -18 -14 Z" fill="#fff" />
+      {season === "christmas" && (
+        <g>
+          {[[-6, -22, C.red], [7, -19, C.butter], [-10, -10, C.sky], [3, -11, C.rose], [10, -9, C.mint], [0, -33, C.butter]].map(([bx, by, c], i) => <circle key={i} className="fair-bulb" style={{ animationDelay: `${(i % 3) * 0.4}s` }} cx={Number(bx)} cy={Number(by)} r="1.8" fill={String(c)} />)}
+          {k === 6 && <path className="season-star" d="M0 -60 l2.4 5 5.4 .6 -4 3.7 1.1 5.3 -4.9 -2.7 -4.9 2.7 1.1 -5.3 -4 -3.7 5.4 -.6 Z" fill="#f2c94c" {...OUT} strokeWidth={0.6} />}
+        </g>
+      )}
+    </g>
+  );
+  const leaf = season === "spring" ? C.pink : season === "summer" ? "#7cc47f" : season === "autumn" ? ["#e07a3c", "#c0392b", "#f2b544"][k % 3] : C.mint;
+  return (
+    <g transform={`translate(${x} 146) scale(${s})`}>
+      <rect x="-2.2" y="-16" width="4.4" height="16" fill="#8a5a3c" />
+      <circle cx="0" cy="-30" r="14" fill={leaf} {...OUT} strokeWidth={0.6} />
+      <circle cx="-9" cy="-22" r="9" fill={leaf} {...OUT} strokeWidth={0.6} />
+      <circle cx="9" cy="-23" r="9.5" fill={leaf} {...OUT} strokeWidth={0.6} />
+      {season === "spring" && [[-5, -34], [4, -27], [-9, -20], [8, -33], [1, -38]].map(([dx, dy], j) => <circle key={j} cx={dx} cy={dy} r="1.6" fill="#fff" />)}
+      {season === "summer" && [[-5, -30], [6, -24]].map(([dx, dy], j) => <circle key={j} cx={dx} cy={dy} r="2" fill={C.red} />)}
+    </g>
+  );
+}
+function FairSeasonBack({ season }: { season: Season }) {
+  if (season === "classic") return null;
+  return (
+    <g>
+      {season === "summer" && (
+        <g>
+          <g className="season-sun" style={{ transformOrigin: "590px 22px" }}>
+            {Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return <path key={i} d={`M${590 + Math.cos(a) * 14} ${22 + Math.sin(a) * 14} L${590 + Math.cos(a) * 20} ${22 + Math.sin(a) * 20}`} stroke="#f2b544" strokeWidth="2.4" strokeLinecap="round" />; })}
+          </g>
+          <circle cx="590" cy="22" r="10" fill="#ffd36b" {...OUT} strokeWidth={0.8} />
+        </g>
+      )}
+      {FAIR_TREES.map(([x, sc], k) => <FairTree key={k} x={x} s={sc} season={season} k={k} />)}
+    </g>
+  );
+}
+function FairSeasonFront({ season }: { season: Season }) {
+  if (season === "classic") return null;
+  if (season === "christmas" || season === "winter") {
+    const cap = (x: number, y: number, w: number) => <path d={`M${x} ${y + 1} Q${x + w * 0.1} ${y - 5} ${x + w * 0.25} ${y - 3} Q${x + w * 0.5} ${y - 7} ${x + w * 0.75} ${y - 3} Q${x + w * 0.9} ${y - 5} ${x + w} ${y + 1} Q${x + w * 0.5} ${y + 4} ${x} ${y + 1} Z`} fill="#fff" stroke="#cfe0ee" strokeWidth=".6" />;
+    return (
+      <g>
+        {cap(164, 62, 132)}{cap(404, 60, 132)}{cap(804, 68, 104)}{cap(928, 52, 74)}{cap(318, 113, 56)}{cap(560, 111, 64)}
+        <path d="M1062 82 L1094 56 Q1100 62 1104 58 L1112 66 Q1120 60 1125 64 Q1130 60 1138 66 L1146 58 Q1150 62 1156 56 L1188 82 Q1125 76 1062 82 Z" fill="#fff" stroke="#cfe0ee" strokeWidth=".6" opacity=".95" />
+        <path d="M660 78 L690 58 Q700 62 705 58 Q715 64 725 60 Q735 64 745 58 Q750 62 760 58 L790 78 Q725 72 660 78 Z" fill="#fff" stroke="#cfe0ee" strokeWidth=".6" opacity=".95" />
+        {/* snow piles along the ground */}
+        <path d="M0 150 Q30 138 70 146 Q110 140 150 148 L150 150 Z M290 150 Q310 140 330 147 L330 150 Z M520 150 Q545 139 575 148 L575 150 Z M780 150 Q800 141 820 148 L820 150 Z M1010 150 Q1040 138 1066 148 L1066 150 Z" fill="#fff" />
+        {season === "christmas" ? (
+          // presents under the big tree
+          <g>
+            <rect x="1008" y="136" width="10" height="10" fill={C.red} {...OUT} strokeWidth={0.6} /><path d="M1013 136 L1013 146 M1008 141 L1018 141" stroke={C.butter} strokeWidth="1.4" />
+            <rect x="1046" y="138" width="9" height="8" fill={C.sky} {...OUT} strokeWidth={0.6} /><path d="M1050.5 138 L1050.5 146" stroke="#fff" strokeWidth="1.3" />
+          </g>
+        ) : (
+          // a snowman by the art tent
+          <g transform="translate(1040 146)">
+            <circle cx="0" cy="-8" r="8" fill="#fff" {...OUT} strokeWidth={0.7} /><circle cx="0" cy="-20" r="5.5" fill="#fff" {...OUT} strokeWidth={0.7} />
+            <circle cx="-2" cy="-21" r=".8" fill={INK} /><circle cx="2" cy="-21" r=".8" fill={INK} /><path d="M0 -19.5 l4 1 -4 .9 Z" fill="#fb923c" />
+            <path d="M-4.5 -14.5 Q0 -12 4.5 -14.5" stroke="#5b8fbf" strokeWidth="2.2" fill="none" />
+          </g>
+        )}
+      </g>
+    );
+  }
+  if (season === "autumn") return (
+    <g>
+      {[[300, 1], [548, 0.9], [796, 1.1], [1016, 1]].map(([x, sc], i) => (
+        <g key={i} transform={`translate(${x} 146) scale(${sc})`}>
+          <ellipse cx="0" cy="-6" rx="9" ry="6.5" fill="#e07a3c" {...OUT} strokeWidth={0.7} />
+          <path d="M-4 -12 Q-6 -6 -4 0 M4 -12 Q6 -6 4 0" stroke="#b8541f" strokeWidth=".8" fill="none" />
+          <path d="M0 -12 q1 -4 3.5 -5" stroke="#5a7d3a" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        </g>
+      ))}
+      {[[136, "#e07a3c"], [628, "#c0392b"], [910, "#f2b544"], [1182, "#e07a3c"]].map(([x, c], i) => <ellipse key={`p${i}`} cx={Number(x)} cy="148" rx="16" ry="3.5" fill={String(c)} opacity=".7" />)}
+    </g>
+  );
+  if (season === "spring") return (
+    <g>
+      {[296, 306, 316, 540, 552, 634, 646, 792, 804, 908, 1018, 1030, 1044].map((x, i) => (
+        <g key={i} className="fair-bob" style={{ animationDelay: `${(i % 4) * 0.4}s` }}>
+          <path d={`M${x} 148 L${x} 136`} stroke="#5a9c63" strokeWidth="1.2" />
+          <path d={`M${x - 3.5} 131 L${x - 3.5} 137 Q${x} 140 ${x + 3.5} 137 L${x + 3.5} 131 L${x + 1.8} 133.5 L${x} 130.5 L${x - 1.8} 133.5 Z`} fill={[C.rose, C.butter, C.lilac, C.pink][i % 4]} {...OUT} strokeWidth={0.5} />
+        </g>
+      ))}
+    </g>
+  );
+  // summer: sunflowers
+  return (
+    <g>
+      {[300, 314, 546, 638, 800, 912, 1024, 1040].map((x, i) => (
+        <g key={i}>
+          <path d={`M${x} 148 L${x} ${130 - (i % 2) * 6}`} stroke="#5a9c63" strokeWidth="1.3" />
+          <g className="season-sun" style={{ transformOrigin: `${x}px ${128 - (i % 2) * 6}px`, animationDuration: "20s" }}>
+            {Array.from({ length: 8 }, (_, j) => <ellipse key={j} cx={x} cy={128 - (i % 2) * 6 - 4} rx="1.6" ry="3" fill="#f2c94c" transform={`rotate(${j * 45} ${x} ${128 - (i % 2) * 6})`} />)}
+          </g>
+          <circle cx={x} cy={128 - (i % 2) * 6} r="2.4" fill="#8a5a3c" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+export function FairBackdrop({ season = "classic" }: { season?: Season }) {
   const flags = Array.from({ length: 42 }, (_, i) => { const x = 150 + i * 22; return { x, y: 26 + 7 * Math.sin(x / 55) }; });
   const flagColors = [C.rose, C.butter, C.mint, C.sky, C.lilac, C.pink];
   const cabins = [C.rose, C.butter, C.mint, C.sky, C.lilac, C.red, C.pink, C.mint];
@@ -338,6 +450,8 @@ export function FairBackdrop() {
       {/* bunting */}
       <path d={`M${flags[0].x} ${flags[0].y} ${flags.map((f) => `L${f.x} ${f.y}`).join(" ")}`} fill="none" stroke={INK} strokeOpacity=".5" strokeWidth="0.74" />
       {flags.map((f, i) => <path key={i} className="fair-flag" style={{ animationDelay: `${(i % 5) * 0.3}s` }} d={`M${f.x} ${f.y} L${f.x + 14} ${f.y + Math.cos(f.x / 55) * 2} L${f.x + 7} ${f.y + 13} Z`} fill={flagColors[i % flagColors.length]} stroke={INK} strokeOpacity=".5" strokeWidth="0.5" />)}
+
+      <FairSeasonBack season={season} />
 
       {/* Ferris wheel */}
       <path d="M85 64 L55 146 M85 64 L115 146 M62 120 L108 120" {...OUT} stroke={C.berry} strokeWidth={1.86} />
@@ -493,6 +607,7 @@ export function FairBackdrop() {
       {/* ground */}
       <path d="M0 146.5 L1200 146.5" stroke={INK} strokeOpacity=".22" strokeWidth="0.93" />
       {Array.from({ length: 40 }, (_, i) => <path key={i} d={`M${12 + i * 30} 146 l2 -4 l2 4`} fill="none" stroke="#7bb48a" strokeWidth="0.81" strokeLinecap="round" opacity=".7" />)}
+      <FairSeasonFront season={season} />
     </svg>
   );
 }
