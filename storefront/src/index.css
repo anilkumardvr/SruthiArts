@@ -427,6 +427,13 @@ html[data-season] body {
 html[data-season="christmas"] .fair-road, html[data-season="winter"] .fair-road { background: #ffffff; border-top-color: #cfe0ee; }
 
 /* The Studio's seasonal message, above the headline. */
+/* Handwritten seasonal greeting above the doodle. */
+.doodle-greeting { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: 0 0 .6rem; font-family: "Caveat", "Segoe Print", "Bradley Hand", cursive; font-weight: 700; font-size: clamp(1.6rem, 3.2vw, 2.15rem); line-height: 1; color: var(--primary); transform: rotate(-2deg); animation: greeting-float 4.5s ease-in-out infinite; }
+.doodle-greeting span { background-image: linear-gradient(transparent 62%, color-mix(in srgb, var(--primary) 16%, transparent) 62%, color-mix(in srgb, var(--primary) 16%, transparent) 88%, transparent 88%); padding: 0 .2em; }
+.greeting-spark { flex: none; animation: greeting-twinkle 2.4s ease-in-out infinite; }
+@keyframes greeting-float { 0%, 100% { transform: rotate(-2deg) translateY(0); } 50% { transform: rotate(-2deg) translateY(-3px); } }
+@keyframes greeting-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .doodle-greeting, .greeting-spark { animation: none; } }
 .season-message { display: inline-block; border-radius: 999px; padding: 6px 14px; font-size: 0.9rem; font-weight: 500; background: var(--primary); color: var(--primary-foreground); box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--primary) 70%, transparent); }
 
 /* Falling snow / petals / leaves and rising bubbles. */

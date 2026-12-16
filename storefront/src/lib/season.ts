@@ -42,3 +42,13 @@ export function useApplySeason() {
   }, [s]);
   return s;
 }
+
+/** A short, cute line written above the artist doodle, one per season. */
+export const GREETINGS: Record<Season, string> = {
+  classic: "painted with love",
+  christmas: "Merry Christmas!",
+  winter: "Happy holidays & cozy wishes",
+  spring: "Hello, spring!",
+  summer: "Sunny days & happy hearts",
+  autumn: "Hello, autumn!",
+};

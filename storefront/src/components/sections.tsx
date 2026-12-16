@@ -4,7 +4,7 @@ import { Copy, LayoutGrid, ShoppingCart, UserRound, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArtistDoodle } from "@/components/doodle";
-import { seasonMessage, useSeason } from "@/lib/season";
+import { GREETINGS, seasonMessage, useSeason } from "@/lib/season";
 
 import { InstagramIcon } from "@/components/icons";
 import { DEFAULT_PAGES, igHandle, igUrl, mailto, reduceMotion, text } from "@/lib/shop";
@@ -29,6 +29,17 @@ function CartButton({ className, label = false }: { className?: string; label?: 
         </span>
       )}
     </button>
+  );
+}
+
+// A tiny hand-drawn sparkle with a little heart, either side of the doodle greeting.
+function Sparkle({ flip = false }: { flip?: boolean }) {
+  return (
+    <svg viewBox="0 0 28 24" width="28" height="24" className="greeting-spark" style={flip ? { transform: "scaleX(-1)" } : undefined}>
+      <path d="M9 3 L10.6 8.4 L16 10 L10.6 11.6 L9 17 L7.4 11.6 L2 10 L7.4 8.4 Z" fill="currentColor" opacity=".85" />
+      <path d="M21 14.5 c-1.6 -2.2 -4.6 -.4 -3 1.8 l3 3.2 l3 -3.2 c1.6 -2.2 -1.4 -4 -3 -1.8 Z" fill="currentColor" opacity=".55" />
+      <circle cx="20" cy="5" r="1.4" fill="currentColor" opacity=".6" />
+    </svg>
   );
 }
 
@@ -125,6 +136,9 @@ export function Hero() {
         </div>
       </div>
       <div className="relative mx-auto w-full max-w-[520px]">
+        <p className="doodle-greeting" aria-hidden="true">
+          <Sparkle /><span>{GREETINGS[season]}</span><Sparkle flip />
+        </p>
         <ArtistDoodle season={season} />
       </div>
     </section>
