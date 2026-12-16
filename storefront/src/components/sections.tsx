@@ -4,6 +4,7 @@ import { Copy, LayoutGrid, ShoppingCart, UserRound, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArtistDoodle } from "@/components/doodle";
+import { MusicButton } from "@/components/music";
 import { GREETINGS, seasonMessage, useSeason } from "@/lib/season";
 
 import { InstagramIcon } from "@/components/icons";
@@ -62,6 +63,7 @@ export function SiteHeader() {
               <a href={igUrl(shop.artist)} target="_blank" rel="noopener" aria-label={`Instagram @${ig}`}><InstagramIcon /><span className="hidden md:inline">@{ig}</span></a>
             </Button>
           )}
+          <MusicButton />
           <CartButton className="hover:bg-accent text-foreground grid size-10 place-items-center rounded-full transition" />
         </nav>
       </div>

@@ -1077,6 +1077,7 @@
         el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.checkoutTest), onchange: (e) => { d.checkoutTest = e.target.checked; dirty(); } }), el("span", { text: "Test mode: only show the cart at sruthiarts.com/?test" })),
         el("button", { class: "btn light", onclick: test }, "Test connection"), status),
       seasonCard(d, dirty),
+      musicCard(d, dirty),
       squareCard(d, dirty),
       taxCard(d, dirty),
       etransferCard(d, dirty),
@@ -1245,6 +1246,39 @@
       el("label", { class: "field" }, el("span", { text: "Seasonal message (optional)" }),
         el("input", { type: "text", maxlength: 120, placeholder: "🎄 Order by Dec 18 for delivery before Christmas", value: (d.season && d.season.message) || "", oninput: (e) => { ss().message = e.target.value; dirty(); } }),
         el("small", { text: "Shown above the headline while a seasonal look is on. Leave empty for none." })));
+  }
+
+  // Background music: an audio file kept in the site (site/music/), played only when a visitor taps the
+  // music button in the header. Uploads straight away; save the settings to switch it on or off.
+  function musicCard(d, dirty) {
+    const mu = () => (d.music = d.music && typeof d.music === "object" ? d.music : { enabled: false, file: "" });
+    const name = el("p", { class: "muted", style: "margin:0", text: d.music && d.music.file ? `Current track: ${d.music.file.replace(/^music\//, "")}` : "No track uploaded yet." });
+    const status = el("small", { class: "muted" });
+    const pick = el("input", { type: "file", accept: "audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,.mp3,.m4a,.aac", hidden: true, onchange: async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      if (f.size > 15 * 1024 * 1024) { toast("That file is over 15 MB. Please use a shorter or smaller MP3.", "err"); return; }
+      const ext = (f.name.match(/\.(mp3|m4a|aac)$/i) || [".mp3", "mp3"])[1].toLowerCase();
+      const file = `music/background-${Date.now().toString(36)}.${ext}`;
+      status.textContent = "Uploading…";
+      try {
+        await putFile(`site/${file}`, await blobToB64(f), "Admin: upload background music");
+        mu().file = file; mu().enabled = true; sw.checked = true;
+        name.textContent = `Current track: ${f.name}`; upBtn.textContent = "Replace track";
+        status.textContent = "Uploaded. Save settings to put it on the shop.";
+        dirty();
+      } catch (err) { status.textContent = ""; toast(`Upload failed: ${err.message || err}`, "err"); }
+    } });
+    const upBtn = el("button", { class: "btn light", onclick: () => pick.click() }, d.music && d.music.file ? "Replace track" : "Upload track (MP3)");
+    const sw = el("input", { type: "checkbox", checked: Boolean(d.music && d.music.enabled && d.music.file), onchange: (e) => { mu().enabled = e.target.checked; dirty(); } });
+    return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Background music" }),
+      el("p", { class: "muted", style: "margin:0", text: "Visitors see a small music button at the top of the shop. Music plays softly on a loop only after they tap it. Use only music you made or have a licence to use on a business website." }),
+      name,
+      el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" },
+        upBtn,
+        el("a", { class: "link", href: "../?music=try", target: "_blank", rel: "noopener" }, "Try a song from this device"), status, pick),
+      el("label", { class: "switch" }, sw, el("span", { text: "Play music on the shop" })));
   }
 
   // GST/HST: charged on Canadian orders (items + delivery) at the buyer's province rate. Needs the business's

@@ -72,6 +72,11 @@ if (data) {
     if (typeof a.shipping !== "object" || a.shipping === null) errors.push("content/settings.json: shipping must be an object with CA, US and intl fees");
     else for (const k of ["CA", "US", "intl"]) if (a.shipping[k] !== undefined && !(Number.isFinite(Number(a.shipping[k])) && Number(a.shipping[k]) >= 0)) errors.push(`content/settings.json: shipping.${k} must be a number, 0 or more`);
   }
+  if (a.music !== undefined) {
+    if (typeof a.music !== "object" || a.music === null) errors.push("content/settings.json: music must be { enabled, file }");
+    else if (a.music.file && !/^music\/[A-Za-z0-9._-]+\.(mp3|m4a|aac)$/.test(a.music.file)) errors.push("content/settings.json: music.file must be a file in site/music/");
+    else if (a.music.file && !existsSync(`site/${a.music.file}`)) errors.push(`content/settings.json: music file site/${a.music.file} is missing`);
+  }
   if (a.season !== undefined) {
     if (typeof a.season !== "object" || a.season === null) errors.push("content/settings.json: season must be { theme, message }");
     else if (!["auto", "classic", "christmas", "winter", "spring", "summer", "autumn"].includes(a.season.theme)) errors.push("content/settings.json: season.theme must be auto, classic, christmas, winter, spring, summer or autumn");

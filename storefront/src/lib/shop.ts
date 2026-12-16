@@ -28,6 +28,7 @@ export type Shipping = { CA?: number | string; US?: number | string; intl?: numb
 
 export type Artist = {
   name?: string;
+  music?: { enabled?: boolean; file?: string };
   instagram?: string;
   email?: string;
   paypal?: string;
