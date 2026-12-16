@@ -239,6 +239,9 @@
 .doodle-head { transform-origin: 50% 90%; animation: doodle-head 3.2s ease-in-out infinite; }
 @keyframes doodle-hair { 0%, 100% { transform: rotate(-2.5deg) skewX(-2deg); } 50% { transform: rotate(2.5deg) skewX(2deg); } }
 .doodle-hair { transform-origin: 50% 0%; animation: doodle-hair 3.2s ease-in-out infinite; }
+/* In the top scene the long hair and the head turn together around the same point (her neck),
+   so the hair stays attached to her head in every season, with or without a hat. */
+.doodle .doodle-head, .doodle .doodle-hair { transform-box: view-box; transform-origin: 95px 100px; animation: doodle-head 3.2s ease-in-out infinite; }
 /* Brush strokes: up, dab, across, dab. */
 @keyframes doodle-brush { 0%, 100% { transform: rotate(4deg); } 20% { transform: rotate(-14deg); } 30% { transform: rotate(-10deg); } 45% { transform: rotate(-16deg); } 60% { transform: rotate(6deg); } 75% { transform: rotate(-6deg); } 85% { transform: rotate(2deg); } }
 .doodle-brush-arm { transform-origin: 0% 60%; animation: doodle-brush 2.2s ease-in-out infinite; }
