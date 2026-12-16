@@ -72,6 +72,10 @@ if (data) {
     if (typeof a.shipping !== "object" || a.shipping === null) errors.push("content/settings.json: shipping must be an object with CA, US and intl fees");
     else for (const k of ["CA", "US", "intl"]) if (a.shipping[k] !== undefined && !(Number.isFinite(Number(a.shipping[k])) && Number(a.shipping[k]) >= 0)) errors.push(`content/settings.json: shipping.${k} must be a number, 0 or more`);
   }
+  if (a.season !== undefined) {
+    if (typeof a.season !== "object" || a.season === null) errors.push("content/settings.json: season must be { theme, message }");
+    else if (!["auto", "classic", "christmas", "winter", "spring", "summer", "autumn"].includes(a.season.theme)) errors.push("content/settings.json: season.theme must be auto, classic, christmas, winter, spring, summer or autumn");
+  }
   if (a.tax !== undefined) {
     if (typeof a.tax !== "object" || a.tax === null) errors.push("content/settings.json: tax must be { enabled, number }");
     else if (a.tax.enabled && !/^\d{9} ?RT ?\d{4}$/i.test(String(a.tax.number || "").trim())) errors.push("content/settings.json: tax.enabled needs tax.number, the GST/HST number like 123456789 RT0001");

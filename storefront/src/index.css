@@ -381,5 +381,79 @@
 @keyframes sprite-blink { 0%, 10% { transform: scaleY(1); } 11% { transform: scaleY(0.1); } 12%, 100% { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .peek { display: none; } }
 
+/* ---------- Seasonal looks (<html data-season="…">, chosen in the Studio) ----------
+   Each look swaps the colour tokens; text stays dark on light grounds for readability (AA contrast). */
+:root { --doodle-dress: #e0789c; --season-glow-1: rgba(224, 120, 156, 0.16); --season-glow-2: rgba(200, 146, 122, 0.1); }
+html[data-season="christmas"] {
+  --background: #fbf6f1; --foreground: #2b1d1f; --card-foreground: #2b1d1f; --popover-foreground: #2b1d1f;
+  --primary: #b3262f; --primary-foreground: #fffaf5; --secondary: #e6f0e8; --secondary-foreground: #1f5135;
+  --muted: #f4eee7; --muted-foreground: #6a5355; --accent: #e6f0e8; --accent-foreground: #b3262f;
+  --ring: #d9534f; --rose: #d9534f; --rosegold: #c9a227; --plum: #2b1d1f;
+  --doodle-dress: #d9534f; --season-glow-1: rgba(217, 83, 79, 0.14); --season-glow-2: rgba(47, 125, 79, 0.12);
+}
+html[data-season="winter"] {
+  --background: #f3f8fc; --foreground: #1f2f3f; --card-foreground: #1f2f3f; --popover-foreground: #1f2f3f;
+  --primary: #2f5f8a; --primary-foreground: #f7fbff; --secondary: #e1edf7; --secondary-foreground: #23486b;
+  --muted: #eaf2f9; --muted-foreground: #52677c; --accent: #e1edf7; --accent-foreground: #2f5f8a;
+  --ring: #7fb3d5; --rose: #7fb3d5; --rosegold: #a7b8c8; --plum: #1f2f3f;
+  --doodle-dress: #7fb3d5; --season-glow-1: rgba(127, 179, 213, 0.22); --season-glow-2: rgba(200, 220, 240, 0.3);
+}
+html[data-season="spring"] {
+  --background: #fff6f8; --primary: #b0386b; --secondary: #fde6ec; --ring: #f08fb0; --rose: #f08fb0; --rosegold: #8fbf7a;
+  --doodle-dress: #f7b6c8; --season-glow-1: rgba(240, 143, 176, 0.18); --season-glow-2: rgba(143, 191, 122, 0.14);
+}
+html[data-season="summer"] {
+  --background: #fffaf0; --foreground: #3a2a1a; --card-foreground: #3a2a1a; --popover-foreground: #3a2a1a;
+  --primary: #c2410c; --primary-foreground: #fffaf3; --secondary: #ffedd5; --secondary-foreground: #7c2d12;
+  --muted: #fff3e0; --muted-foreground: #765a40; --accent: #ffedd5; --accent-foreground: #c2410c;
+  --ring: #fb923c; --rose: #fb923c; --rosegold: #f2b544; --plum: #3a2a1a;
+  --doodle-dress: #fb923c; --season-glow-1: rgba(251, 191, 36, 0.2); --season-glow-2: rgba(56, 189, 248, 0.1);
+}
+html[data-season="autumn"] {
+  --background: #fdf6ee; --foreground: #3b2416; --card-foreground: #3b2416; --popover-foreground: #3b2416;
+  --primary: #9a3412; --primary-foreground: #fff8f1; --secondary: #fbe3cf; --secondary-foreground: #7c2d12;
+  --muted: #fbefe3; --muted-foreground: #7a5640; --accent: #fbe3cf; --accent-foreground: #9a3412;
+  --ring: #e07a3c; --rose: #e07a3c; --rosegold: #b7791f; --plum: #3b2416;
+  --doodle-dress: #e07a3c; --season-glow-1: rgba(224, 122, 60, 0.16); --season-glow-2: rgba(183, 121, 31, 0.12);
+}
+html[data-season] body {
+  background: radial-gradient(900px 560px at 88% -8%, var(--season-glow-1), transparent 62%), radial-gradient(700px 520px at -12% 28%, var(--season-glow-2), transparent 60%), var(--background);
+}
+html[data-season="christmas"] .fair-road, html[data-season="winter"] .fair-road { background: #ffffff; border-top-color: #cfe0ee; }
+
+/* The Studio's seasonal message, above the headline. */
+.season-message { display: inline-block; border-radius: 999px; padding: 6px 14px; font-size: 0.9rem; font-weight: 500; background: var(--primary); color: var(--primary-foreground); box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--primary) 70%, transparent); }
+
+/* Falling snow / petals / leaves and rising bubbles. */
+.season-fx { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+.season-fx .fx { position: absolute; top: -30px; width: var(--size); height: var(--size); animation: fx-fall var(--dur) linear var(--delay) infinite; opacity: 0.9; }
+.season-fx .fx svg { width: 100%; height: 100%; display: block; animation: fx-spin calc(var(--dur) / 2) ease-in-out infinite alternate; }
+.season-fx-bubble .fx { top: auto; bottom: -30px; animation-name: fx-rise; opacity: 0.8; }
+.season-fx-snow .fx { opacity: 0.85; }
+@keyframes fx-fall { from { transform: translate(0, -40px); } to { transform: translate(var(--drift), 110vh); } }
+@keyframes fx-rise { from { transform: translate(0, 40px); } to { transform: translate(var(--drift), -110vh); } }
+@keyframes fx-spin { from { transform: rotate(-35deg) scale(1); } to { transform: rotate(35deg) scale(0.9); } }
+
+/* Christmas lights hanging under the header. */
+.header-lights { position: absolute; left: 0; right: 0; bottom: -18px; width: 100%; height: 22px; pointer-events: none; }
+@keyframes season-twinkle { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 3px currentColor); } 50% { opacity: 0.45; filter: none; } }
+.season-bulb { animation: season-twinkle 1.6s ease-in-out infinite; }
+.season-star { transform-box: fill-box; transform-origin: center; animation: season-star 2.4s ease-in-out infinite; }
+@keyframes season-star { 50% { transform: scale(1.18) rotate(8deg); } }
+.season-sun { animation: season-sun 14s linear infinite; }
+@keyframes season-sun { to { transform: rotate(360deg); } }
+.season-ball { transform-box: fill-box; transform-origin: 50% 100%; animation: season-ball 1.4s ease-in-out infinite; }
+@keyframes season-ball { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px) rotate(25deg); } }
+.season-tulip { transform-box: fill-box; transform-origin: 50% 100%; animation: season-tulip 3s ease-in-out infinite; }
+@keyframes season-tulip { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+.season-butterfly { animation: season-butterfly 7s ease-in-out infinite; }
+@keyframes season-butterfly { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-30px, 12px); } 50% { transform: translate(-60px, -4px); } 75% { transform: translate(-25px, -10px); } }
+.season-scarf { transform-box: fill-box; transform-origin: 50% 0%; animation: season-scarf 1.6s ease-in-out infinite; }
+@keyframes season-scarf { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .season-fx { display: none; }
+  .season-bulb, .season-star, .season-sun, .season-ball, .season-tulip, .season-butterfly, .season-scarf { animation: none !important; }
+}
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

@@ -4,9 +4,11 @@ import { Copy, LayoutGrid, ShoppingCart, UserRound, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArtistDoodle } from "@/components/doodle";
-import { FadeImage } from "@/components/fade-image";
+import { seasonMessage, useSeason } from "@/lib/season";
+import { HeaderTrim } from "@/components/seasonal";
+
 import { InstagramIcon } from "@/components/icons";
-import { DEFAULT_PAGES, igHandle, igUrl, isAuction, isSold, mailto, reduceMotion, text } from "@/lib/shop";
+import { DEFAULT_PAGES, igHandle, igUrl, mailto, reduceMotion, text } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 
@@ -34,8 +36,10 @@ function CartButton({ className, label = false }: { className?: string; label?: 
 export function SiteHeader() {
   const { shop } = useStore();
   const ig = igHandle(shop.artist);
+  const season = useSeason();
   return (
     <header className="bg-background/80 sticky top-0 z-40 -mx-4 border-b border-transparent px-4 backdrop-blur-md supports-[backdrop-filter]:bg-background/65 sm:-mx-8 sm:px-8">
+      <HeaderTrim season={season} />
       <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-4">
         <a href="#top" aria-label="Sruthi Arts, back to top" className="font-wordmark wordmark-strong text-foreground text-xl tracking-[0.28em] no-underline sm:text-2xl">
           <span aria-hidden="true">SRUTHI<span className="wordmark-dot text-rose mx-1.5">·</span>ARTS</span>
@@ -100,38 +104,19 @@ export function Hero() {
   const hero = { ...DEFAULT_PAGES.hero, ...shop.pages?.hero };
   const title = text(hero.title, DEFAULT_PAGES.hero.title);
   const accent = text(hero.titleAccent, DEFAULT_PAGES.hero.titleAccent);
-  const piece = shop.paintings.find((x) => !isSold(x) && !isAuction(x)) || shop.paintings.find((x) => !isAuction(x)) || shop.paintings[0];
   const ig = igHandle(shop.artist);
-  const frameRef = React.useRef<HTMLDivElement>(null);
-  const artRef = React.useRef<HTMLElement>(null);
-
-  // Gentle 3D tilt for mouse users; the painting drifts slower than the page on scroll.
-  React.useEffect(() => {
-    if (reduceMotion()) return;
-    let ticking = false;
-    const onScroll = () => {
-      if (ticking) return; ticking = true;
-      requestAnimationFrame(() => { if (artRef.current) artRef.current.style.translate = `0 ${Math.min(scrollY, 900) * 0.12}px`; ticking = false; });
-    };
-    addEventListener("scroll", onScroll, { passive: true });
-    return () => removeEventListener("scroll", onScroll);
-  }, []);
-  const tilt = (e: React.PointerEvent<HTMLElement>) => {
-    if (reduceMotion() || e.pointerType !== "mouse" || !frameRef.current) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-    frameRef.current.style.transform = `perspective(900px) rotateY(${x * 6}deg) rotateX(${-y * 6}deg)`;
-  };
+  const season = useSeason();
+  const message = seasonMessage(shop.artist, season);
 
   return (
-    <section aria-labelledby="hero-title" onPointerMove={tilt} onPointerLeave={() => frameRef.current && (frameRef.current.style.transform = "")}
-      className="relative mx-auto grid max-w-[1180px] items-center gap-10 pt-8 pb-14 sm:pt-14 md:grid-cols-[1.1fr_.9fr] md:gap-14 md:pb-24">
+    <section aria-labelledby="hero-title" className="relative mx-auto grid max-w-[1180px] items-center gap-8 pt-8 pb-14 sm:pt-14 md:grid-cols-[1.05fr_.95fr] md:gap-10 md:pb-20">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         {[[12, 18], [78, 8], [88, 62], [40, 82], [6, 70], [60, 30], [30, 45]].map(([l, t], i) => (
           <i key={i} className="sparkle" style={{ left: `${l}%`, top: `${t}%`, animationDelay: `${i * 0.45}s` }} />
         ))}
       </div>
       <div>
+        {message && <p className="season-message mb-4">{message}</p>}
         <Badge variant="secondary" className="mb-5 h-auto max-w-full px-3 py-1 text-[11px] leading-relaxed tracking-[0.16em] whitespace-normal uppercase">{text(hero.eyebrow, DEFAULT_PAGES.hero.eyebrow)}</Badge>
         <h1 id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
           <Rise words={title} start={0} /> <em className="text-primary italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
@@ -141,15 +126,10 @@ export function Hero() {
           <Button asChild size="lg"><a href="#gallery">Browse the shop</a></Button>
           {ig && <Button asChild size="lg" variant="outline"><a href={igUrl(shop.artist)} target="_blank" rel="noopener"><InstagramIcon /> Follow on Instagram</a></Button>}
         </div>
-        <ArtistDoodle className="mt-8 max-w-[380px]" />
       </div>
-      <figure ref={artRef} aria-hidden="true" className="mx-auto w-full max-w-[380px] md:max-w-[420px]">
-        {piece && (
-          <div ref={frameRef} className="frame rotate-[1.5deg] rounded-sm will-change-transform">
-            <FadeImage src={piece.image} alt="" width={800} height={1000} />
-          </div>
-        )}
-      </figure>
+      <div className="mx-auto w-full max-w-[520px]">
+        <ArtistDoodle season={season} />
+      </div>
     </section>
   );
 }

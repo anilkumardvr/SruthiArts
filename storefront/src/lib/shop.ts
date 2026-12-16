@@ -31,6 +31,7 @@ export type Artist = {
   instagram?: string;
   email?: string;
   paypal?: string;
+  season?: { theme?: string; message?: string };
   tax?: Tax;
   currency?: string;
   shipping?: Shipping;

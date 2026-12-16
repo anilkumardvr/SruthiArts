@@ -1076,6 +1076,7 @@
         inp("checkoutApi", "Checkout server URL", { type: "url", placeholder: "https://sruthiarts-checkout.<you>.workers.dev" }, "Leave empty until the checkout server is set up (docs/SETUP.md)."),
         el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.checkoutTest), onchange: (e) => { d.checkoutTest = e.target.checked; dirty(); } }), el("span", { text: "Test mode: only show the cart at sruthiarts.com/?test" })),
         el("button", { class: "btn light", onclick: test }, "Test connection"), status),
+      seasonCard(d, dirty),
       squareCard(d, dirty),
       taxCard(d, dirty),
       etransferCard(d, dirty),
@@ -1166,6 +1167,10 @@
         sh.pickup = sh.pickup !== false; sh.pickupNote = String(sh.pickupNote || "").trim();
         clean.shipping = sh;
       }
+      if (clean.season) {
+        const th = String(clean.season.theme || "classic");
+        clean.season = { theme: ["auto", "classic", "christmas", "winter", "spring", "summer", "autumn"].includes(th) ? th : "classic", message: String(clean.season.message || "").trim().slice(0, 120) };
+      }
       if (clean.tax) {
         const tx = { enabled: Boolean(clean.tax.enabled), number: String(clean.tax.number || "").trim().toUpperCase().replace(/\s+/g, " ") };
         if (tx.enabled && !/^\d{9} ?RT ?\d{4}$/.test(tx.number)) return toast("Add your GST/HST number, like 123456789 RT0001.", "err");
@@ -1214,6 +1219,34 @@
   }
 
   // Interac e-Transfer for Canadian buyers: the money goes straight to the bank account behind this email.
+  // Seasonal look of the shop: colours, falling snow/petals/leaves, the little artist's outfit, a short message.
+  const SEASONS = [
+    ["auto", "Auto", "Follows the calendar: Christmas in December, Winter Jan–Feb, Spring Mar–May, Summer Jun–Aug, Autumn Sep–Nov.", ["#b3262f", "#2f5f8a", "#b0386b", "#c2410c", "#9a3412"]],
+    ["classic", "Classic", "Pink and plum, no seasonal extras.", ["#a8325e", "#fde6ec", "#e0789c"]],
+    ["christmas", "Christmas", "Red and pine, snow, twinkling lights, Santa hat, a little tree.", ["#b3262f", "#e6f0e8", "#c9a227"]],
+    ["winter", "Winter", "Icy blue, snow, beanie and scarf, a snowman.", ["#2f5f8a", "#e1edf7", "#7fb3d5"]],
+    ["spring", "Spring", "Blossom pink, falling petals, a flower crown, tulips.", ["#b0386b", "#fde6ec", "#8fbf7a"]],
+    ["summer", "Summer", "Sunny orange, bubbles, sun hat and sunglasses, a beach ball.", ["#c2410c", "#ffedd5", "#f2b544"]],
+    ["autumn", "Autumn", "Rust and gold, falling leaves, a cozy beanie, a pumpkin.", ["#9a3412", "#fbe3cf", "#e07a3c"]],
+  ];
+  function seasonCard(d, dirty) {
+    const ss = () => (d.season = d.season && typeof d.season === "object" ? d.season : { theme: "classic", message: "" });
+    const now = (d.season && d.season.theme) || "classic";
+    const grid = el("div", { class: "season-pick" },
+      SEASONS.map(([id, label, sub, sw]) =>
+        el("label", { class: "season-opt" },
+          el("input", { type: "radio", name: "season", value: id, checked: now === id, onchange: () => { ss().theme = id; dirty(); } }),
+          el("span", { class: "swatches" }, sw.map((c) => el("i", { style: `background:${c}` }))),
+          el("b", { text: label }), el("small", { text: sub }),
+          id !== "auto" ? el("a", { href: `../?season=${id}`, target: "_blank", rel: "noopener", class: "link", onclick: (e) => e.stopPropagation() }, "Preview") : null)));
+    return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Seasonal look" }),
+      el("p", { class: "muted", style: "margin:0", text: "Changes the shop's colours and decorations for the season. Tap Preview to see a look before choosing it; save to make it live." }),
+      grid,
+      el("label", { class: "field" }, el("span", { text: "Seasonal message (optional)" }),
+        el("input", { type: "text", maxlength: 120, placeholder: "🎄 Order by Dec 18 for delivery before Christmas", value: (d.season && d.season.message) || "", oninput: (e) => { ss().message = e.target.value; dirty(); } }),
+        el("small", { text: "Shown above the headline while a seasonal look is on. Leave empty for none." })));
+  }
+
   // GST/HST: charged on Canadian orders (items + delivery) at the buyer's province rate. Needs the business's
   // GST/HST number, which goes on every receipt.
   function taxCard(d, dirty) {

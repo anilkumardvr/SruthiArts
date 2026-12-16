@@ -50,5 +50,9 @@
   "tax": {
     "enabled": true,
     "number": "742661564 RT0001"
+  },
+  "season": {
+    "theme": "christmas",
+    "message": ""
   }
 }

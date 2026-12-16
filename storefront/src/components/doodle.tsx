@@ -1,4 +1,6 @@
 import * as React from "react";
+import { Headwear, Scarf, SceneProps } from "@/components/seasonal";
+import { type Season, useSeason } from "@/lib/season";
 
 // A small hand-drawn scene for the top of the page: a little artist painting at her easel while her cat and dog
 // keep her company. Pure SVG + CSS (see .doodle-* in index.css); everything is still when reduced motion is on.
@@ -6,9 +8,11 @@ import * as React from "react";
 const INK = "#3b1d2c";
 const LINE = { stroke: INK, strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-export function ArtistDoodle({ className = "" }: { className?: string }) {
+const HATTED: Season[] = ["christmas", "winter", "summer", "autumn"];
+export function ArtistDoodle({ className = "", season = "classic" }: { className?: string; season?: Season }) {
   return (
     <svg viewBox="0 0 360 184" className={`doodle ${className}`} role="img" aria-label="A little artist painting at her easel, with her cat and dog keeping her company">
+      <SceneProps season={season} />
       {/* ground */}
       <path d="M8 172 Q90 166 180 172 T352 170" fill="none" stroke={INK} strokeOpacity=".25" strokeWidth="2" strokeLinecap="round" />
       <ellipse cx="95" cy="171" rx="34" ry="4" fill={INK} opacity=".07" />
@@ -27,7 +31,7 @@ export function ArtistDoodle({ className = "" }: { className?: string }) {
         <ellipse cx="83" cy="166" rx="6" ry="3.4" fill={INK} />
         <ellipse cx="107" cy="166" rx="6" ry="3.4" fill={INK} />
         {/* dress with paint smudges */}
-        <path d="M82 99 Q95 95 108 99 L119 150 Q95 156 71 150 Z" fill="#e0789c" {...LINE} />
+        <path d="M82 99 Q95 95 108 99 L119 150 Q95 156 71 150 Z" fill="var(--doodle-dress, #e0789c)" {...LINE} />
         <path d="M84 112 Q95 116 106 112" fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="2" strokeLinecap="round" />
         <circle cx="88" cy="132" r="2.4" fill="#f2b544" />
         <circle cx="103" cy="140" r="2" fill="#7bb48a" />
@@ -54,7 +58,7 @@ export function ArtistDoodle({ className = "" }: { className?: string }) {
           <circle cx="95" cy="75" r="24" fill="#f6d2bd" {...LINE} />
           <path d="M71 72 C71 52 88 45 99 47 C112 48 121 57 119 72 C113 62 105 59 99 63 C93 57 80 59 71 72 Z" fill={INK} />
           <path d="M72 70 C68 82 69 94 73 102 M118 70 C122 82 121 94 117 102" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-          <g transform="translate(114 52)">
+          <g transform="translate(114 52)" style={HATTED.includes(season) ? { display: "none" } : undefined}>
             <circle cx="0" cy="-3.5" r="3" fill="#e0789c" /><circle cx="3.4" cy="-1" r="3" fill="#e0789c" /><circle cx="2" cy="3" r="3" fill="#e0789c" />
             <circle cx="-2" cy="3" r="3" fill="#e0789c" /><circle cx="-3.4" cy="-1" r="3" fill="#e0789c" /><circle cx="0" cy="0" r="2" fill="#f2b544" />
           </g>
@@ -70,6 +74,8 @@ export function ArtistDoodle({ className = "" }: { className?: string }) {
           {/* little earrings */}
           <circle cx="71.5" cy="84" r="1.8" fill="#f2b544" />
           <circle cx="118.5" cy="84" r="1.8" fill="#f2b544" />
+          <Scarf season={season} transform="translate(95 75)" />
+          <Headwear season={season} transform="translate(95 75)" />
         </g>
       </g>
 
@@ -158,6 +164,7 @@ const Legs = ({ legs, stroke = INK, width = 2.4 }: { legs: [number, number, numb
 );
 
 export function DoodleParade() {
+  const season = useSeason();
   const ref = React.useRef<SVGSVGElement>(null);
   // Same walking pace on every screen: about 52 px a second, matching their steps.
   React.useEffect(() => {
@@ -180,7 +187,7 @@ export function DoodleParade() {
         <g className="walk-bob">
           <path className="parade-hair" d="M30 13 C44 9 53 22 51 40 C50 52 55 58 51 63 C47 62 43 58 41 51 L36 30 Z" fill={INK} />
           <Legs legs={[[25, 60, 15, false], [31, 60, 15, true]]} />
-          <path d="M22 37 Q28 35 34 37 L41 62 Q28 66 15 62 Z" fill="#e0789c" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+          <path d="M22 37 Q28 35 34 37 L41 62 Q28 66 15 62 Z" fill="var(--doodle-dress, #e0789c)" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
           <circle cx="25" cy="52" r="1.6" fill="#f2b544" /><circle cx="32" cy="56" r="1.4" fill="#7bb48a" />
           <path className="walk-b" d="M32 41 L38 52" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
           <g className="parade-brush">
@@ -191,10 +198,12 @@ export function DoodleParade() {
           </g>
           <circle cx="28" cy="24" r="13" fill="#f6d2bd" stroke={INK} strokeWidth="2" />
           <path d="M15 22 C14 9 31 5 41 14 C43 21 42 29 39 36 C37 27 31 18 23 19.5 C20 20 17 21 15 22 Z" fill={INK} />
-          <g transform="translate(38 12)"><circle cx="0" cy="-2.4" r="2" fill="#e0789c" /><circle cx="2.3" cy="-.6" r="2" fill="#e0789c" /><circle cx="1.4" cy="2" r="2" fill="#e0789c" /><circle cx="-1.4" cy="2" r="2" fill="#e0789c" /><circle cx="-2.3" cy="-.6" r="2" fill="#e0789c" /><circle r="1.3" fill="#f2b544" /></g>
+          <g transform="translate(38 12)" style={HATTED.includes(season) ? { display: "none" } : undefined}><circle cx="0" cy="-2.4" r="2" fill="#e0789c" /><circle cx="2.3" cy="-.6" r="2" fill="#e0789c" /><circle cx="1.4" cy="2" r="2" fill="#e0789c" /><circle cx="-1.4" cy="2" r="2" fill="#e0789c" /><circle cx="-2.3" cy="-.6" r="2" fill="#e0789c" /><circle r="1.3" fill="#f2b544" /></g>
           <g className="doodle-blink"><ellipse cx="20" cy="25" rx="1.8" ry="2.3" fill={INK} /></g>
           <circle cx="22" cy="30" r="2.6" fill="#e0789c" opacity=".45" />
           <path d="M16 30 Q18.5 32.6 21 30.4" fill="none" stroke={INK} strokeWidth="1.5" strokeLinecap="round" />
+          <Scarf season={season} transform="translate(28 24) scale(.54)" />
+          <Headwear season={season} transform="translate(28 24) scale(.54)" />
         </g>
 
         {/* the cat, tail up */}
