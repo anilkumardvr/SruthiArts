@@ -459,9 +459,9 @@ html[data-season="winter"] { --room-wall: #eaf2f9; --room-dot: #cfe0ee; --room-r
 html[data-season="spring"] { --room-wall: #fdeef2; --room-dot: #d7ecd0; --room-rug: #f7b6c8; --room-curtain: #f08fb0; }
 html[data-season="summer"] { --room-wall: #fff3dc; --room-dot: #fde1b5; --room-rug: #ffd6a5; --room-curtain: #fb923c; }
 html[data-season="autumn"] { --room-wall: #f9e6d3; --room-dot: #efcfae; --room-rug: #e9b48a; --room-curtain: #b8541f; }
-@keyframes win-fall { from { transform: translateY(0); } to { transform: translate(6px, 74px); } }
-.win-fall { animation: win-fall 4.5s linear infinite; }
-@keyframes win-bird { from { transform: translate(0, 0); } 50% { transform: translate(50px, -4px); } to { transform: translate(105px, 2px); } }
+@keyframes win-fall { from { transform: translateY(0); } to { transform: translate(10px, 140px); } }
+.win-fall { animation: win-fall 6s linear infinite; }
+@keyframes win-bird { from { transform: translate(0, 0); } 50% { transform: translate(180px, -6px); } to { transform: translate(370px, 2px); } }
 .win-bird { animation: win-bird 9s linear infinite; }
 @keyframes win-cloud { from { transform: translateX(-12px); } to { transform: translateX(40px); } }
 .win-cloud { animation: win-cloud 16s ease-in-out infinite alternate; }
