@@ -342,6 +342,11 @@
 @keyframes drop-squash { 0%, 100% { transform: translateY(0) scale(1.15, 0.82); } 20% { transform: translateY(-2px) scale(0.92, 1.1); } 50% { transform: translateY(-9px) scale(1, 1); } 80% { transform: translateY(-2px) scale(0.95, 1.06); } }
 @media (prefers-reduced-motion: reduce) { .drop-peek-up, .drop-peek-right { animation: none !important; transform: none !important; } }
 @keyframes fair-cloud { from { transform: translateX(-40px); } to { transform: translateX(40px); } }
+/* Snowball fight at the winter fair: two balls fly back and forth in an arc. */
+@keyframes snowball-a { 0% { transform: translate(0, 0); opacity: 0; } 5% { opacity: 1; } 25% { transform: translate(28px, -22px); } 50% { transform: translate(57px, -30px); } 75% { transform: translate(86px, -20px); } 92% { transform: translate(112px, 2px); opacity: 1; } 100% { transform: translate(112px, 4px); opacity: 0; } }
+@keyframes snowball-b { 0% { transform: translate(0, 0); opacity: 0; } 5% { opacity: 1; } 25% { transform: translate(-28px, -22px); } 50% { transform: translate(-57px, -30px); } 75% { transform: translate(-86px, -20px); } 92% { transform: translate(-112px, 2px); opacity: 1; } 100% { transform: translate(-112px, 4px); opacity: 0; } }
+.snowball-a { animation: snowball-a 2.2s ease-in-out infinite; }
+.snowball-b { animation: snowball-b 2.2s ease-in-out 1.1s infinite; opacity: 0; }
 .fair-cloud { animation: fair-cloud 18s ease-in-out infinite alternate; }
 
 @media (prefers-reduced-motion: reduce) {

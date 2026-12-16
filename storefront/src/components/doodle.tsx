@@ -369,6 +369,65 @@ function FairSeasonBack({ season }: { season: Season }) {
     </g>
   );
 }
+// Little snow people for the winter fair: kids in coats and beanies, and small snowmen.
+function SnowKid({ x, coat, hat, pose = "stand", flip = false, delay = 0 }: { x: number; coat: string; hat: string; pose?: "stand" | "throw" | "push" | "cheer"; flip?: boolean; delay?: number }) {
+  const d = { animationDelay: `${delay}s` };
+  return (
+    <g transform={`translate(${x} 147) scale(${flip ? -1.5 : 1.5} 1.5)`}>
+      <g className={pose === "cheer" ? "fair-hop" : pose === "push" ? "fair-bob" : undefined} style={d}>
+        <path d="M-2 -6 L-2.4 0 M2 -6 L2.4 0" stroke={INK} strokeWidth="1.3" strokeLinecap="round" />
+        <rect x="-4" y="-14" width="8" height="9" rx="3" fill={coat} {...OUT} strokeWidth={0.6} />
+        <circle cx="0" cy="-17.5" r="3.6" fill="#f6d1b8" {...OUT} strokeWidth={0.6} />
+        <path d="M-3.8 -18 Q0 -24 3.8 -18 Z" fill={hat} />
+        <circle cx="0" cy="-22.4" r="1.1" fill="#fff" />
+        <path d="M-3.5 -14 Q0 -12 3.5 -14" stroke={hat} strokeWidth="1.4" fill="none" />
+        {pose === "throw" && <path className="fair-wave" style={d} d="M3 -12 L7 -18" stroke={coat} strokeWidth="2" strokeLinecap="round" />}
+        {pose === "push" && <path d="M3 -10 L8 -9" stroke={coat} strokeWidth="2" strokeLinecap="round" />}
+        {pose === "cheer" && <path d="M-3 -12 L-6 -18 M3 -12 L6 -18" stroke={coat} strokeWidth="2" strokeLinecap="round" />}
+        {pose === "stand" && <path d="M-3 -12 L-5 -7 M3 -12 L5 -7" stroke={coat} strokeWidth="2" strokeLinecap="round" />}
+      </g>
+    </g>
+  );
+}
+function MiniSnowman({ x, s = 1, scarf = "#e0789c", half = false }: { x: number; s?: number; scarf?: string; half?: boolean }) {
+  return (
+    <g transform={`translate(${x} 147) scale(${s})`}>
+      <circle cx="0" cy="-7" r="7" fill="#fff" {...OUT} strokeWidth={0.6} />
+      <circle cx="0" cy="-17.5" r="5" fill="#fff" {...OUT} strokeWidth={0.6} />
+      {!half && (
+        <g>
+          <circle cx="0" cy="-25.5" r="3.6" fill="#fff" {...OUT} strokeWidth={0.6} />
+          <circle cx="-1.3" cy="-26.3" r=".6" fill={INK} /><circle cx="1.3" cy="-26.3" r=".6" fill={INK} />
+          <path d="M0 -25 l3 .8 -3 .7 Z" fill="#fb923c" />
+          <path d="M-3.4 -28.6 L3.4 -28.6 L2.8 -30 L-2.8 -30 Z M-1.9 -30 L-1.7 -33 L1.7 -33 L1.9 -30" fill={INK} />
+          <path d="M-3.8 -22 Q0 -20 3.8 -22" stroke={scarf} strokeWidth="1.8" fill="none" />
+          <path d="M-5 -18 L-10 -22 M5 -18 L10 -22" stroke="#8a5a3c" strokeWidth=".9" strokeLinecap="round" />
+        </g>
+      )}
+      <circle cx="0" cy="-17" r=".7" fill={INK} /><circle cx="0" cy="-8" r=".7" fill={INK} />
+    </g>
+  );
+}
+function SnowPlay({ season }: { season: Season }) {
+  return (
+    <g>
+      {/* snowball fight by the Ferris wheel */}
+      <SnowKid x={24} coat={C.red} hat={C.butter} pose="throw" />
+      <SnowKid x={150} coat={C.sky} hat={C.rose} pose="throw" flip delay={1.1} />
+      <circle className="snowball-a" cx="31" cy="123" r="2.2" fill="#fff" stroke="#b9d3e8" strokeWidth=".6" />
+      <circle className="snowball-b" cx="143" cy="123" r="2.2" fill="#fff" stroke="#b9d3e8" strokeWidth=".6" />
+      {/* snowmen around the fair */}
+      <MiniSnowman x={298} s={1.35} scarf={C.red} />
+      <MiniSnowman x={916} s={1.15} scarf={C.mint} />
+      {/* building a snowman next to the carousel */}
+      <MiniSnowman x={654} s={1.2} half />
+      <SnowKid x={638} coat={C.mint} hat={C.red} pose="push" />
+      {/* a kid cheering in the falling snow */}
+      <SnowKid x={season === "winter" ? 1024 : 1030} coat={C.lilac} hat={C.sky} pose="cheer" delay={0.6} />
+    </g>
+  );
+}
+
 function FairSeasonFront({ season }: { season: Season }) {
   if (season === "classic") return null;
   if (season === "christmas" || season === "winter") {
@@ -380,6 +439,7 @@ function FairSeasonFront({ season }: { season: Season }) {
         <path d="M660 78 L690 58 Q700 62 705 58 Q715 64 725 60 Q735 64 745 58 Q750 62 760 58 L790 78 Q725 72 660 78 Z" fill="#fff" stroke="#cfe0ee" strokeWidth=".6" opacity=".95" />
         {/* snow piles along the ground */}
         <path d="M0 150 Q30 138 70 146 Q110 140 150 148 L150 150 Z M290 150 Q310 140 330 147 L330 150 Z M520 150 Q545 139 575 148 L575 150 Z M780 150 Q800 141 820 148 L820 150 Z M1010 150 Q1040 138 1066 148 L1066 150 Z" fill="#fff" />
+        <SnowPlay season={season} />
         {season === "christmas" ? (
           // presents under the big tree
           <g>
