@@ -1,5 +1,5 @@
 {
-  "image": "/images/paintings/IMG_2831.webp",
+  "image": "images/paintings/golden-forest-mxqbbae70.jpg",
   "title": "Golden Forest",
   "category": "originals",
   "description": "Sun-drenched trees, warm tones.",
@@ -11,5 +11,8 @@
   "alt": "Tall dark tree trunks against glowing amber and gold light",
   "date": "2026-09-22T12:02",
   "paypalLink": "",
-  "quantity": 0
+  "quantity": 0,
+  "images": [
+    "images/paintings/golden-forest-mxqbbae70.jpg"
+  ]
 }
