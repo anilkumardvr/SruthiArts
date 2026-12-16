@@ -1,5 +1,5 @@
 {
-  "image": "/images/paintings/IMG_4746.webp",
+  "image": "images/paintings/lavender-skies-mxqbakts0.jpg",
   "title": "Lavender Skies",
   "category": "originals",
   "description": "Calm gradients and dreamy clouds.",
@@ -11,5 +11,8 @@
   "alt": "Layered lavender and peach sky with soft drifting clouds",
   "date": "2026-09-22T12:03",
   "paypalLink": "https://www.paypal.me/SruthirikaKoora",
-  "quantity": 1
+  "quantity": 1,
+  "images": [
+    "images/paintings/lavender-skies-mxqbakts0.jpg"
+  ]
 }
