@@ -452,8 +452,28 @@ html[data-season="christmas"] .fair-road, html[data-season="winter"] .fair-road 
 @keyframes season-butterfly { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-30px, 12px); } 50% { transform: translate(-60px, -4px); } 75% { transform: translate(-25px, -10px); } }
 .season-scarf { transform-box: fill-box; transform-origin: 50% 0%; animation: season-scarf 1.6s ease-in-out infinite; }
 @keyframes season-scarf { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+/* The room behind the top doodle: colours per season. */
+:root { --room-wall: #fdeef2; --room-dot: #f4c8d4; --room-floor: #e8c9a8; --room-rug: #f7b6c8; --room-curtain: #e0789c; --room-trim: #fff; }
+html[data-season="christmas"] { --room-wall: #f7ede2; --room-dot: #ecd3c0; --room-rug: #e9a3a0; --room-curtain: #b3262f; }
+html[data-season="winter"] { --room-wall: #eaf2f9; --room-dot: #cfe0ee; --room-rug: #b9d3e8; --room-curtain: #5b8fbf; }
+html[data-season="spring"] { --room-wall: #fdeef2; --room-dot: #d7ecd0; --room-rug: #f7b6c8; --room-curtain: #f08fb0; }
+html[data-season="summer"] { --room-wall: #fff3dc; --room-dot: #fde1b5; --room-rug: #ffd6a5; --room-curtain: #fb923c; }
+html[data-season="autumn"] { --room-wall: #f9e6d3; --room-dot: #efcfae; --room-rug: #e9b48a; --room-curtain: #b8541f; }
+@keyframes win-fall { from { transform: translateY(0); } to { transform: translate(6px, 74px); } }
+.win-fall { animation: win-fall 4.5s linear infinite; }
+@keyframes win-bird { from { transform: translate(0, 0); } 50% { transform: translate(50px, -4px); } to { transform: translate(105px, 2px); } }
+.win-bird { animation: win-bird 9s linear infinite; }
+@keyframes win-cloud { from { transform: translateX(-12px); } to { transform: translateX(40px); } }
+.win-cloud { animation: win-cloud 16s ease-in-out infinite alternate; }
+@keyframes season-steam { 0%, 100% { opacity: .2; transform: translateY(2px); } 50% { opacity: .9; transform: translateY(-2px); } }
+.season-steam { animation: season-steam 2.4s ease-in-out infinite; }
+@keyframes curtain-sway { 0%, 100% { transform: skewX(0); } 50% { transform: skewX(1.2deg); } }
+.curtain-l, .curtain-r { transform-box: fill-box; transform-origin: 50% 0%; animation: curtain-sway 5s ease-in-out infinite; }
+.curtain-r { animation-delay: -2.5s; }
+
 @media (prefers-reduced-motion: reduce) {
   .season-fx { display: none; }
+  .win-fall, .win-bird, .win-cloud, .season-steam, .curtain-l, .curtain-r { animation: none !important; }
   .season-bulb, .season-star, .season-sun, .season-ball, .season-tulip, .season-butterfly, .season-scarf { animation: none !important; }
 }
 

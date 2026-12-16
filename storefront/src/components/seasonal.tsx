@@ -67,6 +67,113 @@ export function Scarf({ season, transform }: { season: Season; transform: string
   );
 }
 
+// ---------- The room she paints in: wall, picture, window with the season outside, curtains, floor, rug ----------
+const SKY: Record<Season, string> = { classic: "#dff1fb", christmas: "#dbe9f5", winter: "#e3eef8", spring: "#e4f4ff", summer: "#a9dcff", autumn: "#fbe2c6" };
+const HILL: Record<Season, string> = { classic: "#bfe3b0", christmas: "#ffffff", winter: "#ffffff", spring: "#c7e9b4", summer: "#a7d98f", autumn: "#e9c38f" };
+export function RoomBackdrop({ season }: { season: Season }) {
+  const id = React.useId().replace(/:/g, "");
+  const snowy = season === "christmas" || season === "winter";
+  const tree = (x: number, y: number, k: number) => {
+    if (snowy) return (
+      <g key={k}>
+        <path d={`M${x} ${y - 22} L${x + 9} ${y - 8} L${x + 5} ${y - 8} L${x + 11} ${y + 2} L${x - 11} ${y + 2} L${x - 5} ${y - 8} L${x - 9} ${y - 8} Z`} fill="#2f7d4f" stroke={INK} strokeWidth=".7" />
+        <path d={`M${x} ${y - 22} L${x + 5} ${y - 14} Q${x} ${y - 12} ${x - 5} ${y - 14} Z M${x - 7} ${y - 8} Q${x} ${y - 5} ${x + 7} ${y - 8} L${x + 9} ${y - 6} Q${x} ${y - 2} ${x - 9} ${y - 6} Z`} fill="#fff" />
+        <rect x={x - 1.5} y={y + 2} width="3" height="4" fill="#8a5a3c" />
+      </g>
+    );
+    const leaf = season === "spring" ? "#f7b6c8" : season === "summer" ? "#6fbf73" : season === "autumn" ? ["#e07a3c", "#c0392b", "#f2b544"][k % 3] : "#8fcf9a";
+    return (
+      <g key={k}>
+        <rect x={x - 1.6} y={y - 6} width="3.2" height="12" fill="#8a5a3c" />
+        <circle cx={x} cy={y - 12} r="10" fill={leaf} stroke={INK} strokeWidth=".7" />
+        <circle cx={x - 6} cy={y - 7} r="6" fill={leaf} stroke={INK} strokeWidth=".7" />
+        <circle cx={x + 6} cy={y - 8} r="6.5" fill={leaf} stroke={INK} strokeWidth=".7" />
+        {season === "spring" && [[-4, -15], [3, -10], [-7, -6], [6, -14]].map(([dx, dy], j) => <circle key={j} cx={x + dx} cy={y + dy} r="1.3" fill="#fff" />)}
+      </g>
+    );
+  };
+  const falling = snowy ? { n: 10, fill: "#fff", r: 1.3 } : season === "spring" ? { n: 6, fill: "#f7b6c8", r: 1.5 } : season === "autumn" ? { n: 6, fill: "#e07a3c", r: 1.6 } : null;
+  return (
+    <g aria-hidden="true">
+      <defs>
+        <clipPath id={`win-${id}`}><rect x="256" y="26" width="86" height="64" /></clipPath>
+        <pattern id={`dots-${id}`} width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.1" fill="var(--room-dot, #f4c8d4)" /></pattern>
+      </defs>
+      {/* wall, wallpaper dots, skirting board, floor and rug */}
+      <rect x="0" y="0" width="360" height="168" rx="14" fill="var(--room-wall, #fdeef2)" />
+      <rect x="0" y="0" width="360" height="168" rx="14" fill={`url(#dots-${id})`} opacity=".7" />
+      <rect x="0" y="162" width="360" height="6" fill="var(--room-trim, #fff)" />
+      <path d="M0 168 L360 168 L360 184 L0 184 Z" fill="var(--room-floor, #e8c9a8)" />
+      <path d="M40 168 L36 184 M110 168 L108 184 M180 168 L180 184 M250 168 L252 184 M320 168 L324 184" stroke="#c9a27e" strokeWidth="1" />
+      <ellipse cx="128" cy="175" rx="100" ry="7" fill="var(--room-rug, #f7b6c8)" opacity=".75" />
+      {/* a small framed picture on the wall */}
+      <rect x="10" y="22" width="40" height="32" rx="2" fill="#fff" stroke={INK} strokeWidth="1.2" />
+      <rect x="14" y="26" width="32" height="24" fill="#e4f4ff" />
+      <path d="M14 50 L24 38 L31 45 L36 40 L46 50 Z" fill="#8fcf9a" />
+      <circle cx="39" cy="32" r="3" fill="#f2c94c" />
+      {/* window: the season outside */}
+      <g clipPath={`url(#win-${id})`}>
+        <rect x="256" y="26" width="86" height="64" fill={SKY[season]} />
+        {season === "summer" && (
+          <g>
+            <g className="season-sun" style={{ transformOrigin: "326px 40px" }}>
+              {Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return <path key={i} d={`M${326 + Math.cos(a) * 11} ${40 + Math.sin(a) * 11} L${326 + Math.cos(a) * 15} ${40 + Math.sin(a) * 15}`} stroke="#f2b544" strokeWidth="2" strokeLinecap="round" />; })}
+            </g>
+            <circle cx="326" cy="40" r="8" fill="#ffd36b" stroke={INK} strokeWidth=".8" />
+            <circle cx="323.5" cy="39" r=".8" fill={INK} /><circle cx="328.5" cy="39" r=".8" fill={INK} />
+            <path d="M323.5 42 q2.5 2 5 0" fill="none" stroke={INK} strokeWidth=".8" />
+          </g>
+        )}
+        {!snowy && <path className="win-cloud" d="M268 40 a5 5 0 0 1 9 -3 a6 6 0 0 1 11 3 a4 4 0 0 1 0 7 h-20 a3.5 3.5 0 0 1 0 -7 z" fill="#fff" opacity=".9" />}
+        <path d="M256 74 Q278 62 298 72 T342 68 L342 90 L256 90 Z" fill={HILL[season]} />
+        {[[268, 82], [290, 78], [330, 83]].map(([x, y], k) => tree(x, y, k))}
+        {season === "winter" && (
+          <g>
+            <circle cx="312" cy="84" r="5.5" fill="#fff" stroke={INK} strokeWidth=".7" />
+            <circle cx="312" cy="76" r="4" fill="#fff" stroke={INK} strokeWidth=".7" />
+            <path d="M312 76.5 l3 1 -3 .6 Z" fill="#fb923c" />
+            <path d="M308.5 72.5 L315.5 72.5 L314.6 70.8 L309.4 70.8 Z M310.2 70.8 L310.4 67.6 L313.6 67.6 L313.8 70.8" fill={INK} />
+          </g>
+        )}
+        {snowy && (
+          // a little red cardinal on a branch
+          <g>
+            <path d="M284 60 L300 64" stroke="#8a5a3c" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M296 62 q-4 -7 1 -10 l1.5 -2.5 1 3 q4 3 1.5 8 Z" fill="#d32f2f" stroke={INK} strokeWidth=".6" />
+            <path d="M300.5 54 l2.5 1 -2.5 .8 Z" fill="#f2b544" />
+            <circle cx="299.3" cy="54.3" r=".6" fill={INK} />
+          </g>
+        )}
+        {!snowy && [0, 1].map((k) => (
+          <path key={k} className="win-bird" style={{ animationDelay: `${k * -4.5}s` }} d={`M250 ${38 + k * 9} q3 -3 6 0 q3 -3 6 0`} fill="none" stroke={INK} strokeWidth="1" strokeLinecap="round" />
+        ))}
+        {falling && Array.from({ length: falling.n }, (_, k) => (
+          <circle key={k} className="win-fall" style={{ animationDelay: `${(-k * 0.53).toFixed(2)}s`, animationDuration: `${(4 + (k % 4) * 0.7).toFixed(1)}s` }} cx={260 + ((k * 37) % 80)} cy="20" r={falling.r} fill={falling.fill} stroke={snowy ? "#b9d3e8" : "none"} strokeWidth=".4" />
+        ))}
+      </g>
+      {/* frame, panes, sill */}
+      <rect x="253" y="23" width="92" height="70" rx="3" fill="none" stroke="#fff" strokeWidth="6" />
+      <rect x="250" y="20" width="98" height="76" rx="4" fill="none" stroke={INK} strokeWidth="1.3" />
+      <rect x="256" y="26" width="86" height="64" fill="none" stroke={INK} strokeWidth=".8" />
+      <path d="M299 26 L299 90 M256 58 L342 58" stroke="#fff" strokeWidth="3" />
+      <rect x="244" y="94" width="110" height="6" rx="2" fill="#fff" stroke={INK} strokeWidth="1.1" />
+      {season === "christmas" && (
+        // a wreath on the window
+        <g>
+          <circle cx="299" cy="58" r="9" fill="none" stroke="#2f7d4f" strokeWidth="5" />
+          {[0, 1, 2, 3, 4, 5].map((k) => <circle key={k} cx={299 + Math.cos(k * 1.05) * 9} cy={58 + Math.sin(k * 1.05) * 9} r="1.3" fill="#d32f2f" />)}
+          <path d="M295 66 l4 -3 4 3 -4 1 Z" fill="#d32f2f" />
+        </g>
+      )}
+      {/* curtains and rod */}
+      <path d="M238 14 L360 14" stroke="#b07a52" strokeWidth="2.2" strokeLinecap="round" />
+      <path className="curtain-l" d="M241 14 L258 14 Q252 50 256 92 Q250 100 242 104 Q246 60 241 14 Z" fill="var(--room-curtain, #e0789c)" stroke={INK} strokeWidth="1" />
+      <path className="curtain-r" d="M357 14 L340 14 Q346 50 342 92 Q348 100 356 104 Q352 60 357 14 Z" fill="var(--room-curtain, #e0789c)" stroke={INK} strokeWidth="1" />
+      <path d="M246 30 Q248 60 246 92 M352 30 Q350 60 352 92" stroke="#fff" strokeOpacity=".35" strokeWidth="1.4" fill="none" />
+    </g>
+  );
+}
+
 // ---------- Little props in the artist's scene (viewBox 0 0 360 184) ----------
 export function SceneProps({ season }: { season: Season }) {
   if (season === "christmas") return (
@@ -81,34 +188,24 @@ export function SceneProps({ season }: { season: Season }) {
       <path d="M244 154 L244 168 M236 160 L252 160" stroke="#f2c94c" strokeWidth="2" />
       <path d="M244 154 q-5 -6 -7 -1 q3 2 7 1 q5 -6 7 -1 q-3 2 -7 1" fill="none" stroke="#f2c94c" strokeWidth="1.4" />
       {/* string of lights across the top */}
-      <path d="M150 14 Q205 34 258 14 T352 16" fill="none" stroke={INK} strokeOpacity=".45" strokeWidth="1.2" />
-      {[[163, 21], [180, 26], [197, 28], [214, 27], [231, 23], [248, 17], [272, 17], [290, 23], [308, 24], [326, 21], [344, 17]].map(([x, y], i) => (
+      <path d="M150 6 Q205 26 258 6 T352 8" fill="none" stroke={INK} strokeOpacity=".45" strokeWidth="1.2" />
+      {[[163, 13], [180, 18], [197, 20], [214, 19], [231, 15], [248, 9], [272, 9], [290, 15], [308, 16], [326, 13], [344, 9]].map(([x, y], i) => (
         <ellipse key={i} className="season-bulb" style={{ animationDelay: `${(i % 4) * 0.35}s` }} cx={x} cy={y + 4} rx="2.6" ry="3.6" fill={["#e0789c", "#f2c94c", "#6aa9d8", "#7bb48a"][i % 4]} {...O} strokeWidth={0.6} />
       ))}
     </g>
   );
   if (season === "winter") return (
     <g aria-hidden="true">
-      {/* snowman */}
-      <circle cx="24" cy="152" r="15" fill="#fff" {...O} strokeWidth={1.5} />
-      <circle cx="24" cy="128" r="11" fill="#fff" {...O} strokeWidth={1.5} />
-      <circle cx="20.5" cy="126" r="1.3" fill={INK} /><circle cx="27.5" cy="126" r="1.3" fill={INK} />
-      <path d="M24 129 l7 2 -7 1 Z" fill="#fb923c" />
-      <path d="M12 116 L36 116 L33 111 L15 111 Z M17 111 L18 102 L30 102 L31 111" fill={INK} />
-      <path d="M14 136 Q24 142 34 136" fill="none" stroke="#5b8fbf" strokeWidth="4" strokeLinecap="round" />
-      <circle cx="24" cy="148" r="1.4" fill={INK} /><circle cx="24" cy="156" r="1.4" fill={INK} />
-      {/* snow drifts */}
-      <path d="M0 172 Q40 160 90 170 T190 168 T300 166 T360 170 L360 184 L0 184 Z" fill="#fff" opacity=".9" />
+      {/* hot cocoa on a little table */}
+      <path d="M6 140 L42 140 M10 140 L12 168 M38 140 L36 168" stroke="#b07a52" strokeWidth="3" strokeLinecap="round" />
+      <rect x="15" y="124" width="16" height="15" rx="3" fill="#5b8fbf" {...O} strokeWidth={1.3} />
+      <path d="M31 128 q6 0 6 5 q0 5 -6 5" fill="none" stroke={INK} strokeWidth="1.3" />
+      <ellipse cx="23" cy="125" rx="7" ry="2" fill="#7a4a2e" />
+      <path className="season-steam" d="M19 119 q-3 -5 0 -9 M24 118 q3 -6 0 -11 M28 120 q-2 -4 0 -7" fill="none" stroke="#a7b8c8" strokeWidth="1.4" strokeLinecap="round" />
     </g>
   );
   if (season === "summer") return (
     <g aria-hidden="true">
-      <g className="season-sun" style={{ transformOrigin: "330px 30px" }}>
-        {Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return <path key={i} d={`M${330 + Math.cos(a) * 19} ${30 + Math.sin(a) * 19} L${330 + Math.cos(a) * 27} ${30 + Math.sin(a) * 27}`} stroke="#f2b544" strokeWidth="3" strokeLinecap="round" />; })}
-      </g>
-      <circle cx="330" cy="30" r="14" fill="#ffd36b" {...O} strokeWidth={1.4} />
-      <circle cx="325" cy="28" r="1.3" fill={INK} /><circle cx="335" cy="28" r="1.3" fill={INK} />
-      <path d="M325 33 q5 4 10 0" fill="none" stroke={INK} strokeWidth="1.2" strokeLinecap="round" />
       {/* beach ball */}
       <g className="season-ball">
         <circle cx="24" cy="158" r="12" fill="#fff" {...O} strokeWidth={1.4} />

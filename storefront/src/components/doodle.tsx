@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Headwear, Scarf, SceneProps, SeasonFX } from "@/components/seasonal";
+import { Headwear, RoomBackdrop, Scarf, SceneProps, SeasonFX } from "@/components/seasonal";
 import { type Season, useSeason } from "@/lib/season";
 
 // A small hand-drawn scene for the top of the page: a little artist painting at her easel while her cat and dog
@@ -12,6 +12,7 @@ const HATTED: Season[] = ["christmas", "winter", "summer", "autumn"];
 export function ArtistDoodle({ className = "", season = "classic" }: { className?: string; season?: Season }) {
   return (
     <svg viewBox="0 0 360 184" className={`doodle ${className}`} role="img" aria-label="A little artist painting at her easel, with her cat and dog keeping her company">
+      <RoomBackdrop season={season} />
       <SceneProps season={season} />
       {/* ground */}
       <path d="M8 172 Q90 166 180 172 T352 170" fill="none" stroke={INK} strokeOpacity=".25" strokeWidth="2" strokeLinecap="round" />
