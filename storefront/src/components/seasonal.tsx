@@ -99,12 +99,18 @@ export function RoomBackdrop({ season }: { season: Season }) {
     <g aria-hidden="true">
       <defs>
         <clipPath id={`win-${id}`}><rect x="14" y="10" width="332" height="128" rx="6" /></clipPath>
+        {/* soft vignette: the room melts into the page instead of sitting in a box */}
+        <radialGradient id={`fadeg-${id}`} cx=".5" cy=".46" r=".5">
+          <stop offset=".6" stopColor="#fff" /><stop offset=".82" stopColor="#fff" stopOpacity=".55" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </radialGradient>
+        <mask id={`fade-${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="184"><rect x="0" y="0" width="360" height="184" fill={`url(#fadeg-${id})`} /></mask>
         <linearGradient id={`sky-${id}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={SKY[season]} /><stop offset="1" stopColor="#ffffff" stopOpacity=".85" />
         </linearGradient>
       </defs>
+      <g mask={`url(#fade-${id})`}>
       {/* wall, wainscot, floor and rug */}
-      <rect x="0" y="0" width="360" height="168" rx="14" fill="var(--room-wall, #fdeef2)" />
+      <rect x="0" y="0" width="360" height="168" fill="var(--room-wall, #fdeef2)" />
       <rect x="0" y="146" width="360" height="16" fill="var(--room-dot, #f4c8d4)" opacity=".55" />
       <rect x="0" y="162" width="360" height="6" fill="var(--room-trim, #fff)" />
       <path d="M0 168 L360 168 L360 184 L0 184 Z" fill="var(--room-floor, #e8c9a8)" />
@@ -140,7 +146,7 @@ export function RoomBackdrop({ season }: { season: Season }) {
         )}
         {snowy && (
           // a little red cardinal on a snowy branch
-          <g>
+          <g transform="translate(34 6)">
             <path d="M14 46 Q30 44 50 50" stroke="#8a5a3c" strokeWidth="2" fill="none" strokeLinecap="round" />
             <path d="M18 45 Q30 41 46 48" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" />
             <path d="M37 47 q-5 -9 1.5 -13 l2 -3 1.2 4 q5 4 2 11 Z" fill="#d32f2f" stroke={INK} strokeWidth=".7" />
@@ -161,8 +167,8 @@ export function RoomBackdrop({ season }: { season: Season }) {
       {/* frame: white mullions, a top transom, outline and sill */}
       <path d="M125 10 L125 138 M235 10 L235 138 M14 40 L346 40" stroke="#fff" strokeWidth="4" />
       <rect x="14" y="10" width="332" height="128" rx="6" fill="none" stroke="#fff" strokeWidth="6" />
-      <rect x="10" y="6" width="340" height="136" rx="8" fill="none" stroke={INK} strokeWidth="1.3" />
-      <rect x="6" y="138" width="348" height="8" rx="3" fill="#fff" stroke={INK} strokeWidth="1.1" />
+      <rect x="10" y="6" width="340" height="136" rx="8" fill="none" stroke={INK} strokeOpacity=".35" strokeWidth="1" />
+      <rect x="6" y="138" width="348" height="8" rx="3" fill="#fff" stroke={INK} strokeOpacity=".3" strokeWidth="1" />
       {season === "christmas" && (
         // a wreath on the middle pane
         <g>
@@ -171,10 +177,7 @@ export function RoomBackdrop({ season }: { season: Season }) {
           <path d="M176 33 l4 -3 4 3 -4 1 Z" fill="#d32f2f" />
         </g>
       )}
-      {/* curtains tied back at both edges */}
-      <path d="M0 4 L360 4" stroke="#b07a52" strokeWidth="2.4" strokeLinecap="round" />
-      <path className="curtain-l" d="M0 4 L22 4 Q16 60 22 120 Q14 132 0 140 Z" fill="var(--room-curtain, #e0789c)" stroke={INK} strokeWidth="1" />
-      <path className="curtain-r" d="M360 4 L338 4 Q344 60 338 120 Q346 132 360 140 Z" fill="var(--room-curtain, #e0789c)" stroke={INK} strokeWidth="1" />
+      </g>
     </g>
   );
 }
