@@ -10,8 +10,8 @@
   "width": 1,
   "height": 1,
   "price": 1,
-  "quantity": 0,
-  "status": "sold",
+  "quantity": 1,
+  "status": "available",
   "date": "2026-09-27T22:21:50",
   "shipping": {
     "CA": 0
