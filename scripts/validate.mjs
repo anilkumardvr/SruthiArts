@@ -43,6 +43,13 @@ if (data) {
     if ((p.images || []).length > 10) warnings.push(`${where}: has ${p.images.length} photos; 10 or fewer keeps the page fast`);
     if (!Number.isInteger(p.quantity) || p.quantity < 0) errors.push(`${where}: quantity must be a whole number, 0 or more`);
     if (p.paypalLink && !/^https:\/\//.test(p.paypalLink)) errors.push(`${where}: paypalLink must start with https://`);
+    if (p.shipping !== undefined) {
+      if (typeof p.shipping !== "object" || p.shipping === null) errors.push(`${where}: shipping must be an object like { "CA": 15, "US": 25, "IN": 30 }`);
+      else for (const [k, v] of Object.entries(p.shipping)) {
+        if (!["CA", "US", "IN"].includes(k)) errors.push(`${where}: shipping.${k} — only CA, US and IN are used`);
+        else if (!(Number.isFinite(Number(v)) && Number(v) >= 0)) errors.push(`${where}: shipping.${k} must be a number, 0 or more`);
+      }
+    }
     if (p.auction) {
       const a = p.auction;
       if (!(Number(a.start) > 0)) errors.push(`${where}: auction.start must be a number above 0`);
@@ -64,6 +71,10 @@ if (data) {
   if (a.shipping !== undefined) {
     if (typeof a.shipping !== "object" || a.shipping === null) errors.push("content/settings.json: shipping must be an object with CA, US and intl fees");
     else for (const k of ["CA", "US", "intl"]) if (a.shipping[k] !== undefined && !(Number.isFinite(Number(a.shipping[k])) && Number(a.shipping[k]) >= 0)) errors.push(`content/settings.json: shipping.${k} must be a number, 0 or more`);
+  }
+  if (a.tax !== undefined) {
+    if (typeof a.tax !== "object" || a.tax === null) errors.push("content/settings.json: tax must be { enabled, number }");
+    else if (a.tax.enabled && !/^\d{9} ?RT ?\d{4}$/i.test(String(a.tax.number || "").trim())) errors.push("content/settings.json: tax.enabled needs tax.number, the GST/HST number like 123456789 RT0001");
   }
   if (a.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email)) errors.push(`content/settings.json: email "${a.email}" is not a valid address`);
   if (a.square !== undefined && (typeof a.square !== "object" || a.square === null)) errors.push("content/settings.json: square must be { enabled }");

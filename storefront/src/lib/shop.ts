@@ -17,10 +17,13 @@ export type Painting = {
   alt?: string;
   date?: string;
   paypalLink?: string;
+  // Delivery cost for this item (set in the Studio). Empty = the shop's default for that country.
+  shipping?: { CA?: number; US?: number; IN?: number };
   // Timed auction instead of a fixed price: bids go through the checkout server, not the cart.
   auction?: { start: number; increment: number; endsAt: string; reserve?: number };
 };
 
+export type Tax = { enabled?: boolean; number?: string };
 export type Shipping = { CA?: number | string; US?: number | string; intl?: number | string; pickup?: boolean; pickupNote?: string };
 
 export type Artist = {
@@ -28,6 +31,7 @@ export type Artist = {
   instagram?: string;
   email?: string;
   paypal?: string;
+  tax?: Tax;
   currency?: string;
   shipping?: Shipping;
   checkoutTest?: boolean;
@@ -103,8 +107,10 @@ export const stockLabel = (p: Painting) => { const n = stockOf(p); return n === 
 export const photosOf = (p?: Painting | null) => (p && p.images && p.images.length ? p.images : [p && p.image].filter((x): x is string => Boolean(x)));
 
 export function makeMoney(currency = "CAD") {
-  const fmt = new Intl.NumberFormat("en-CA", { style: "currency", currency, maximumFractionDigits: 2, minimumFractionDigits: 0 });
-  return (n: number) => fmt.format(n);
+  // Whole amounts stay short ($229); anything with cents always shows two digits ($13.20, not $13.2).
+  const whole = new Intl.NumberFormat("en-CA", { style: "currency", currency, maximumFractionDigits: 0 });
+  const cents = new Intl.NumberFormat("en-CA", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (n: number) => (Math.abs(Math.round(n * 100) % 100) === 0 ? whole : cents).format(n);
 }
 
 export const igHandle = (a: Artist) => (a.instagram || "").replace(/^@/, "").trim();
@@ -218,7 +224,7 @@ export function loadSavedBuyer(): Buyer | null {
     const b: Buyer = {
       method: raw.method === "pickup" ? "pickup" : "ship",
       name: s(raw.name), email: s(raw.email), phone: s(raw.phone),
-      country: /^[A-Z]{2}$/.test(s(raw.country)) ? s(raw.country) : "CA",
+      country: ["CA", "US", "IN"].includes(s(raw.country)) ? s(raw.country) : "CA",
       line1: s(raw.line1), line2: s(raw.line2), city: s(raw.city), region: s(raw.region), postal: s(raw.postal), note: "",
     };
     return b.name || b.email ? b : null;
@@ -233,7 +239,32 @@ export function forgetBuyer() {
   try { localStorage.removeItem(BUYER_KEY); } catch { /* private mode */ }
 }
 
-export const feeFor = (a: Artist, b: Buyer) => { const c = shipCfg(a); return b.method === "pickup" ? 0 : b.country === "CA" ? c.CA : b.country === "US" ? c.US : c.intl; };
+// Delivery: each item can have its own cost per country (set in the Studio); the cart pays the highest one.
+// Items without their own cost use the shop's default for that country. The server works this out the same way.
+export const itemShipFee = (a: Artist, p: Painting, country: string) => {
+  const own = p.shipping && p.shipping[country as "CA" | "US" | "IN"];
+  if (own !== undefined && own !== null && String(own) !== "" && Number(own) >= 0) return Number(own);
+  const c = shipCfg(a);
+  return country === "CA" ? c.CA : country === "US" ? c.US : c.intl;
+};
+export const feeFor = (a: Artist, b: Buyer, items: Painting[] = []) => {
+  if (b.method === "pickup") return 0;
+  if (!items.length) { const c = shipCfg(a); return b.country === "CA" ? c.CA : b.country === "US" ? c.US : c.intl; }
+  return Math.max(...items.map((p) => itemShipFee(a, p, b.country)));
+};
+
+// GST/HST for Canadian orders (on the items and the delivery), by province. Orders shipped to the US or India
+// are exports, so no Canadian tax. Switched on in the Studio with the business's GST/HST number.
+export const HST: Record<string, number> = { ON: 13, NB: 15, NL: 15, PE: 15, NS: 14 };
+export const taxFor = (a: Artist, b: Buyer, base: number) => {
+  const none = { rate: 0, amount: 0, label: "" };
+  if (!(a.tax && a.tax.enabled)) return none;
+  if (b.method !== "pickup" && b.country !== "CA") return none;
+  const prov = b.method === "pickup" ? "ON" : b.region;
+  const hst = HST[prov];
+  const rate = hst || 5;
+  return { rate, amount: Math.round(base * rate) / 100, label: `${hst ? "HST" : "GST"} (${rate}%)` };
+};
 
 const COUNTRY_CODES = "AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CD CF CG CH CI CK CL CM CN CO CR CV CW CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IS IT JE JM JO JP KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV MA MC MD ME MF MG MH MK ML MN MO MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RW SA SB SC SE SG SH SI SK SL SM SN SO SR ST SV SX SZ TC TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS YT ZA ZM ZW".split(" ");
 export const countryName = (() => {
@@ -241,25 +272,38 @@ export const countryName = (() => {
   try { dn = new Intl.DisplayNames(["en"], { type: "region" }); } catch { /* old browser: show the code */ }
   return (c: string) => (dn && dn.of(c)) || c;
 })();
-export const COUNTRIES = ["CA", "US", ...COUNTRY_CODES.filter((c) => c !== "CA" && c !== "US").sort((a, b) => countryName(a).localeCompare(countryName(b)))];
+// We ship to Canada, the USA and India only.
+export const COUNTRIES = ["CA", "US", "IN"];
+void COUNTRY_CODES;
+export const DIAL: Record<string, string> = { CA: "+1", US: "+1", IN: "+91" };
 export const PROVINCES: Record<string, string> = { AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador", NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island", QC: "Quebec", SK: "Saskatchewan", YT: "Yukon" };
+export const IN_STATES: Record<string, string> = { AN: "Andaman and Nicobar Islands", AP: "Andhra Pradesh", AR: "Arunachal Pradesh", AS: "Assam", BR: "Bihar", CH: "Chandigarh", CT: "Chhattisgarh", DH: "Dadra and Nagar Haveli and Daman and Diu", DL: "Delhi", GA: "Goa", GJ: "Gujarat", HR: "Haryana", HP: "Himachal Pradesh", JK: "Jammu and Kashmir", JH: "Jharkhand", KA: "Karnataka", KL: "Kerala", LA: "Ladakh", LD: "Lakshadweep", MP: "Madhya Pradesh", MH: "Maharashtra", MN: "Manipur", ML: "Meghalaya", MZ: "Mizoram", NL: "Nagaland", OR: "Odisha", PY: "Puducherry", PB: "Punjab", RJ: "Rajasthan", SK: "Sikkim", TN: "Tamil Nadu", TG: "Telangana", TR: "Tripura", UP: "Uttar Pradesh", UT: "Uttarakhand", WB: "West Bengal" };
+export const regionsFor = (country: string) => (country === "CA" ? PROVINCES : country === "US" ? STATES : country === "IN" ? IN_STATES : null);
 export const STATES: Record<string, string> = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming", PR: "Puerto Rico" };
 
 export function validateBuyer(b: Buyer): [keyof Buyer, string] | null {
   if (b.name.trim().length < 2) return ["name", "Please enter your full name."];
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email.trim())) return ["email", "Please enter a valid email address. Your receipt goes there."];
+  if (b.phone.trim() && !/^[\d\s().-]{6,20}$/.test(b.phone.trim())) return ["phone", "Please enter your phone number using digits only (the country code is added for you)."];
   if (b.method === "pickup") return b.phone.trim() ? null : ["phone", "Please add a phone number so Sruthi can arrange the pickup."];
+  if (!COUNTRIES.includes(b.country)) return ["country", "We deliver to Canada, the USA and India. Please choose one."];
   if (!b.line1.trim()) return ["line1", "Please enter your street address."];
   if (!b.line2.trim()) return ["line2", "Please enter your apartment, suite or unit number."];
   if (!b.city.trim()) return ["city", "Please enter your city."];
-  if ((b.country === "CA" || b.country === "US") && !b.region) return ["region", b.country === "CA" ? "Please choose your province." : "Please choose your state."];
+  if (!b.region) return ["region", b.country === "CA" ? "Please choose your province." : "Please choose your state."];
   if (b.country === "CA" && !/^[A-Z]\d[A-Z] ?\d[A-Z]\d$/i.test(b.postal.trim())) return ["postal", "Please enter a valid postal code, like M5V 2T6."];
   if (b.country === "US" && !/^\d{5}(-\d{4})?$/.test(b.postal.trim())) return ["postal", "Please enter a valid ZIP code, like 10001."];
+  if (b.country === "IN" && !/^\d{3} ?\d{3}$/.test(b.postal.trim())) return ["postal", "Please enter a valid 6-digit PIN code, like 500001."];
   return null;
 }
 
+// Phone with its country code, e.g. "+1 416 555 0199" or "+91 98765 43210".
+export const fullPhone = (b: Buyer) => {
+  const n = b.phone.trim().replace(/^\+\d{1,3}\s*/, "");
+  return n ? `${DIAL[b.method === "pickup" ? "CA" : b.country] || ""} ${n}`.trim() : "";
+};
 export const deliveryPayload = (b: Buyer) => ({
-  method: b.method, name: b.name.trim(), email: b.email.trim(), phone: b.phone.trim(), note: b.note.trim(),
+  method: b.method, name: b.name.trim(), email: b.email.trim(), phone: fullPhone(b), note: b.note.trim(),
   ...(b.method === "ship"
     ? { address: { line1: b.line1.trim(), line2: b.line2.trim(), city: b.city.trim(), region: b.region.trim(), postal: b.postal.trim().toUpperCase(), country: b.country } }
     : {}),

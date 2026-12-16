@@ -46,5 +46,9 @@
   },
   "square": {
     "enabled": true
+  },
+  "tax": {
+    "enabled": true,
+    "number": "742661564 RT0001"
   }
 }

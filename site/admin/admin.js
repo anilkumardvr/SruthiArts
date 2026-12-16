@@ -544,6 +544,16 @@
           el("label", { class: "field" }, el("span", { text: "Reserve (optional)" }), aBind("reserve", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: "No reserve", id: "au-reserve" }), el("small", { text: "Lowest price you'll accept. Kept private." }))));
       const priceRow = el("div", { class: "row2", hidden: au.on });
       const auToggle = el("label", { class: "switch" }, el("input", { type: "checkbox", id: "au-on", checked: au.on, onchange: (e) => { au.on = e.target.checked; auFields.hidden = !au.on; priceRow.hidden = au.on; } }), el("span", { text: "Auction: sell to the highest bidder" }));
+      // Delivery cost for this item, per country. Empty = the shop's default (Settings → Delivery).
+      d._ship = d._ship || { CA: d.shipping && d.shipping.CA != null ? d.shipping.CA : "", US: d.shipping && d.shipping.US != null ? d.shipping.US : "", IN: d.shipping && d.shipping.IN != null ? d.shipping.IN : "" };
+      const defShip = (S.settings && S.settings.shipping) || {};
+      const shipFields = el("div", { class: "field" },
+        el("span", { text: `Delivery cost for this item (${S.settings.currency || "CAD"})` }),
+        el("div", { class: "fees" },
+          [["CA", "Canada", defShip.CA ?? 15], ["US", "USA", defShip.US ?? 25], ["IN", "India", defShip.intl ?? 40]].map(([k, label, def]) =>
+            el("label", { class: "field" }, el("span", { text: label }),
+              el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: String(def), value: d._ship[k], id: `ship-${k}`, oninput: (e) => { d._ship[k] = e.target.value; } })))),
+        el("small", { text: "Leave a box empty to use the shop's default (shown greyed out). Use 0 for free delivery. When a buyer orders several items, they pay the highest delivery cost among them." }));
       const catChips = el("div", { class: "cat-chips" }, cats().map((c) => el("button", { type: "button", class: "chip", "aria-pressed": String(d.category === c.id), onclick: (e) => { d.category = c.id; [...catChips.children].forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); } }, c.label)));
       renderMedia();
       body.replaceChildren(
@@ -556,6 +566,7 @@
           (priceRow.append(
             el("label", { class: "field" }, el("span", { text: `Price (${S.settings.currency || "CAD"})` }), bind("price", { type: "number", inputmode: "decimal", min: 0, step: "1", placeholder: "249" })),
             el("div", { class: "field" }, el("span", { text: "Quantity" }), el("div", { class: "stepper" }, el("button", { type: "button", "aria-label": "One fewer", onclick: () => qBump(-1) }, "−"), qOut, el("button", { type: "button", "aria-label": "One more", onclick: () => qBump(1) }, "+")))), priceRow),
+          shipFields,
           el("label", { class: "field" }, el("span", { text: "Medium (optional)" }), bind("medium", { type: "text", list: "mediums", placeholder: "e.g. Acrylic on canvas, Vinyl" }),
             el("datalist", { id: "mediums" }, MEDIUMS.map((m) => el("option", { value: m })))),
           el("div", { class: "row2" },
@@ -589,6 +600,15 @@
       const width = size(d.width), height = size(d.height), medium = String(d.medium || "").trim() || undefined;
       if (String(d.width ?? "").trim() !== "" && width === undefined) return toast("Width must be a number above 0, or empty.", "err");
       if (String(d.height ?? "").trim() !== "" && height === undefined) return toast("Height must be a number above 0, or empty.", "err");
+      // Delivery costs: kept only for the countries filled in.
+      const ship = {};
+      for (const [k, label] of [["CA", "Canada"], ["US", "USA"], ["IN", "India"]]) {
+        const raw = String((d._ship && d._ship[k]) ?? "").trim();
+        if (raw === "") continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0) return toast(`${label} delivery cost must be 0 or more, or empty.`, "err");
+        ship[k] = Math.round(n * 100) / 100;
+      }
       const prog = document.getElementById("progress"); const bar = prog && prog.firstChild;
       const setP = (p) => { if (prog) { prog.hidden = false; bar.style.width = `${p}%`; } };
       shareBtn.disabled = true;
@@ -614,6 +634,7 @@
           quantity: qty, status: qty > 0 ? "available" : "sold", date: editing ? existing.date || nowLocal() : nowLocal(),
         };
         if (auction) item.auction = auction; else delete item.auction; // switched off on edit: back to a fixed price
+        if (Object.keys(ship).length) item.shipping = ship; else delete item.shipping;
         for (const k of ["medium", "width", "height"]) if (item[k] === undefined) delete item[k]; // cleared on edit: remove it
         const path = `content/items/${id}.json`;
         const r = await putJson(path, item, `Admin: ${editing ? "update" : "add"} ${id}`, editing ? (await getJson(path)).sha : undefined);
@@ -787,6 +808,7 @@
       el("dl", { class: "omoney" },
         o.subtotal !== undefined ? el("div", {}, el("dt", { text: "Items" }), el("dd", { text: orderMoney(o.subtotal, o.currency) })) : null,
         o.shipping ? el("div", {}, el("dt", { text: "Delivery" }), el("dd", { text: orderMoney(o.shipping, o.currency) })) : null,
+        Number(o.tax) > 0 ? el("div", {}, el("dt", { text: o.taxLabel || "GST/HST" }), el("dd", { text: orderMoney(o.tax, o.currency) })) : null,
         el("div", { class: "paid" }, el("dt", { text: isAwaiting(o) ? "To pay" : o.status === "cancelled" && o.payment === "paypalme" ? "Total" : "Paid" }), el("dd", { text: orderMoney(o.amount, o.currency) }))),
       o.test ? el("p", { class: "warn", text: "TEST ORDER (Square sandbox): no real money was paid. Don't ship it — cancel it to put the piece back on sale." }) : null,
       o.adminNote && !o.test ? el("p", { class: "warn", text: o.adminNote }) : null,
@@ -841,12 +863,12 @@
   }
 
   function downloadCsv(orders) {
-    const head = ["Order", "Date", "Status", "Item", "Qty", "Name", "Email", "Phone", "Method", "Address line 1", "Address line 2", "City", "Province/State", "Postal code", "Country", "Note", "Items total", "Delivery", "Paid", "Currency", "Tracking", "Payer (PayPal)", "PayPal email", "PayPal transaction ID"];
+    const head = ["Order", "Date", "Status", "Item", "Qty", "Name", "Email", "Phone", "Method", "Address line 1", "Address line 2", "City", "Province/State", "Postal code", "Country", "Note", "Items total", "Delivery", "GST/HST", "Paid", "Currency", "Tracking", "Payer (PayPal)", "PayPal email", "PayPal transaction ID"];
     const esc = (v) => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = [head];
     orders.forEach((o) => o.items.forEach((l) => {
       const a = o.delivery.address || {};
-      rows.push([o.number, o.createdAt, ORDER_STATUS[o.status] || o.status, l.title, l.qty, o.delivery.name, o.delivery.email, o.delivery.phone, o.delivery.method, a.line1 || o.delivery.legacy || "", a.line2, a.city, a.region, a.postal, a.country, o.delivery.note, o.subtotal, o.shipping, o.amount, o.currency, o.tracking, o.payer && o.payer.name, o.payer && o.payer.email, o.payer && o.payer.captureId]);
+      rows.push([o.number, o.createdAt, ORDER_STATUS[o.status] || o.status, l.title, l.qty, o.delivery.name, o.delivery.email, o.delivery.phone, o.delivery.method, a.line1 || o.delivery.legacy || "", a.line2, a.city, a.region, a.postal, a.country, o.delivery.note, o.subtotal, o.shipping, o.tax || 0, o.amount, o.currency, o.tracking, o.payer && o.payer.name, o.payer && o.payer.email, o.payer && o.payer.captureId]);
     }));
     const blob = new Blob(["﻿" + rows.map((r) => r.map(esc).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = el("a", { href: URL.createObjectURL(blob), download: `sruthiarts-orders-${new Date().toISOString().slice(0, 10)}.csv` });
@@ -973,8 +995,6 @@
     const dirty = () => { S.dirty = true; saveBar.hidden = false; };
     const inp = (key, label, attrs = {}, hint) => el("label", { class: "field" }, el("span", { text: label }), el("input", { type: "text", ...attrs, value: d[key] || "", oninput: (e) => { d[key] = e.target.value.trim(); dirty(); } }), hint ? el("small", { text: hint }) : null);
     const status = el("div", { class: "cat-chips" });
-    const clientRow = inp("paypalClientId", "PayPal client ID", {}, "Public ID from developer.paypal.com (Business account). Only for automatic checkout.");
-    clientRow.hidden = (d.checkoutMode || "paypalme") !== "paypal";
     const ship = () => (d.shipping = d.shipping && typeof d.shipping === "object" ? d.shipping : { CA: 15, US: 25, intl: 40, pickup: true, pickupNote: "" });
     const pickupNote = el("label", { class: "field", hidden: ship().pickup === false }, el("span", { text: "Pickup details shown to buyers" }),
       el("input", { type: "text", maxlength: 120, placeholder: "e.g. Downtown Toronto. Sruthi will message you to set a time.", value: ship().pickupNote || "", oninput: (e) => { ship().pickupNote = e.target.value; dirty(); } }));
@@ -983,7 +1003,7 @@
       try {
         const h = await (await fetch(`${(d.checkoutApi || "").replace(/\/+$/, "")}/`)).json();
         const chip = (ok, label) => el("span", { class: `pill${ok ? " shipped" : ""}`, text: `${ok ? "✓" : "✗"} ${label}` });
-        status.replaceChildren((d.checkoutMode === "paypal" ? chip(h.checkout, `PayPal checkout (${h.paypalEnv})`) : chip(h.paypalme, "Orders + stock (PayPal.me)")), chip(h.orders, "Orders storage"), chip(h.whatsapp, "WhatsApp alerts"), chip(h.login, "GitHub login"));
+        status.replaceChildren(chip(h.square, `Square (${h.squareEnv || "?"})`), chip(h.orders, "Orders storage"), chip(h.whatsapp, "WhatsApp alerts"), chip(h.login, "GitHub login"));
       } catch { status.replaceChildren(el("span", { class: "pill", text: "Can't reach the server. Check the URL." })); }
     };
     return el("div", { class: "forms" },
@@ -993,22 +1013,17 @@
         el("label", { class: "field" }, el("span", { text: "Currency" }), el("select", { onchange: (e) => { d.currency = e.target.value; dirty(); } }, CURRENCIES.map((c) => el("option", { value: c, selected: (d.currency || "CAD") === c ? true : null, text: c }))))),
       categoriesCard(d, dirty),
       el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Checkout" }),
-        el("div", { class: "field" }, el("span", { text: "How customers pay" }),
-          el("div", { class: "method-pick" },
-            [["paypalme", "PayPal.me link", "Customer pays the total on your PayPal.me page. You tap Paid when it arrives."], ["paypal", "Automatic PayPal checkout", "Card or PayPal inside the site; paid orders arrive by themselves. Needs a PayPal Business app."]].map(([id, t, sub]) =>
-              el("label", { class: "radio-card" }, el("input", { type: "radio", name: "paymode", value: id, checked: (d.checkoutMode || "paypalme") === id, onchange: () => { d.checkoutMode = id; dirty(); clientRow.hidden = id !== "paypal"; const w = document.getElementById("pp-check-wrap"); if (w) w.hidden = id !== "paypal"; } }), el("span", {}, el("b", { text: t }), el("small", { text: sub })))))),
+        el("p", { class: "muted", style: "margin:0", text: "Buyers pay by card, Apple Pay or Google Pay through Square (below)." }),
         inp("checkoutApi", "Checkout server URL", { type: "url", placeholder: "https://sruthiarts-checkout.<you>.workers.dev" }, "Leave empty until the checkout server is set up (docs/SETUP.md)."),
-        clientRow,
-        inp("paypal", "PayPal.me username", { placeholder: "SruthirikaKoora" }, "Just the name after paypal.me/, without @. Used for the Buy button until checkout is set up."),
         el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.checkoutTest), onchange: (e) => { d.checkoutTest = e.target.checked; dirty(); } }), el("span", { text: "Test mode: only show the cart at sruthiarts.com/?test" })),
-        el("button", { class: "btn light", onclick: test }, "Test connection"), status,
-        paypalCheck(d)),
+        el("button", { class: "btn light", onclick: test }, "Test connection"), status),
       squareCard(d, dirty),
+      taxCard(d, dirty),
       etransferCard(d, dirty),
       el("section", { class: "card", style: "--i:2" }, el("h2", { text: "Delivery & pickup" }),
-        el("p", { class: "muted", style: "margin:0", text: `Delivery fee per order, in ${d.currency || "CAD"}. Use 0 for free delivery.` }),
+        el("p", { class: "muted", style: "margin:0", text: `Default delivery cost in ${d.currency || "CAD"}, used for any item without its own delivery cost. Use 0 for free delivery. We ship to Canada, the USA and India.` }),
         el("div", { class: "fees" },
-          [["CA", "Canada", 15], ["US", "USA", 25], ["intl", "Rest of the world", 40]].map(([k, label, def]) =>
+          [["CA", "Canada", 15], ["US", "USA", 25], ["intl", "India", 40]].map(([k, label, def]) =>
             el("label", { class: "field" }, el("span", { text: label }), el("input", { type: "number", inputmode: "decimal", min: 0, step: "1", value: String(ship()[k] ?? def), oninput: (e) => { ship()[k] = e.target.value; dirty(); } })))),
         el("label", { class: "switch" }, el("input", { type: "checkbox", checked: ship().pickup !== false, onchange: (e) => { ship().pickup = e.target.checked; dirty(); pickupNote.hidden = !e.target.checked; } }), el("span", { text: "Offer free pickup" })),
         pickupNote),
@@ -1092,6 +1107,11 @@
         sh.pickup = sh.pickup !== false; sh.pickupNote = String(sh.pickupNote || "").trim();
         clean.shipping = sh;
       }
+      if (clean.tax) {
+        const tx = { enabled: Boolean(clean.tax.enabled), number: String(clean.tax.number || "").trim().toUpperCase().replace(/\s+/g, " ") };
+        if (tx.enabled && !/^\d{9} ?RT ?\d{4}$/.test(tx.number)) return toast("Add your GST/HST number, like 123456789 RT0001.", "err");
+        clean.tax = tx;
+      }
       if (Array.isArray(clean.categories)) {
         clean.categories = clean.categories.map((c) => ({ id: c.id, label: String(c.label || "").trim() }));
         if (clean.categories.some((c) => !c.label)) return toast("Every category needs a name.", "err");
@@ -1135,6 +1155,20 @@
   }
 
   // Interac e-Transfer for Canadian buyers: the money goes straight to the bank account behind this email.
+  // GST/HST: charged on Canadian orders (items + delivery) at the buyer's province rate. Needs the business's
+  // GST/HST number, which goes on every receipt.
+  function taxCard(d, dirty) {
+    const t = () => (d.tax = d.tax && typeof d.tax === "object" ? d.tax : { enabled: false, number: "" });
+    const numRow = el("label", { class: "field", hidden: !(d.tax && d.tax.enabled) },
+      el("span", { text: "GST/HST registration number" }),
+      el("input", { type: "text", placeholder: "742661564 RT0001", value: (d.tax && d.tax.number) || "", oninput: (e) => { t().number = e.target.value; dirty(); } }),
+      el("small", { text: "Your 9-digit business number + RT0001, from CRA My Business Account. It's printed on every receipt." }));
+    return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "GST/HST" }),
+      el("p", { class: "muted", style: "margin:0", text: "Charged on orders delivered in Canada, on the items and the delivery: 13% HST in Ontario, 14% in Nova Scotia, 15% in New Brunswick, Newfoundland and Labrador and PEI, and 5% GST everywhere else. Orders to the USA and India have no Canadian tax." }),
+      el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.tax && d.tax.enabled), onchange: (e) => { t().enabled = e.target.checked; numRow.hidden = !e.target.checked; dirty(); } }), el("span", { text: "Charge GST/HST on Canadian orders" })),
+      numRow);
+  }
+
   function etransferCard(d, dirty) {
     const et = () => (d.etransfer = d.etransfer || { enabled: false, email: "" });
     const emailRow = el("label", { class: "field", hidden: !(d.etransfer && d.etransfer.enabled) },
@@ -1142,7 +1176,7 @@
       el("input", { type: "email", placeholder: "sruthiarts444@gmail.com", value: (d.etransfer && d.etransfer.email) || "", oninput: (e) => { et().email = e.target.value.trim(); dirty(); } }),
       el("small", { text: "The email your bank account receives e-Transfers on. Turn on Autodeposit for it in online banking so money goes straight in." }));
     return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Interac e-Transfer (Canada)" }),
-      el("p", { class: "muted", style: "margin:0", text: "Canadian buyers and pickups can choose to pay by e-Transfer from their bank, with no fees. Buyers elsewhere still pay with PayPal. You mark e-Transfer orders paid when the money arrives." }),
+      el("p", { class: "muted", style: "margin:0", text: "Canadian buyers can also choose to pay by e-Transfer from their bank, with no fees. You mark e-Transfer orders paid when the money arrives." }),
       el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.etransfer && d.etransfer.enabled), onchange: (e) => { et().enabled = e.target.checked; emailRow.hidden = !e.target.checked; dirty(); } }), el("span", { text: "Offer Interac e-Transfer to Canadian buyers" })),
       emailRow);
   }

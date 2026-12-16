@@ -293,12 +293,15 @@ const shippingOf = (settings) => {
 };
 const clean = (v, max = 120) => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
+// We ship to Canada, the USA and India only.
+const SHIP_COUNTRIES = ["CA", "US", "IN"];
 function readDelivery(raw, ship) {
   const d = raw || {};
   const method = d.method === "pickup" ? "pickup" : "ship";
   const out = { method, name: clean(d.name, 80), email: clean(d.email, 120).toLowerCase(), phone: clean(d.phone, 30), note: clean(d.note, 300) };
   if (out.name.length < 2) throw new HttpError(400, "Please enter your full name.", "bad_name");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(out.email)) throw new HttpError(400, "Please enter a valid email address.", "bad_email");
+  if (out.phone && !/^\+?[\d\s().-]{6,24}$/.test(out.phone)) throw new HttpError(400, "Please check your phone number.", "bad_phone");
   if (method === "pickup") {
     if (!ship.pickup) throw new HttpError(400, "Pickup isn't available right now. Please choose delivery.", "no_pickup");
     if (!out.phone) throw new HttpError(400, "Please add a phone number so Sruthi can arrange the pickup.", "bad_phone");
@@ -307,15 +310,36 @@ function readDelivery(raw, ship) {
   const a = d.address || {};
   const country = clean(a.country, 2).toUpperCase();
   out.address = { line1: clean(a.line1, 300), line2: clean(a.line2, 300), city: clean(a.city, 120), region: clean(a.region, 300), postal: clean(a.postal, 60).toUpperCase(), country };
-  if (!/^[A-Z]{2}$/.test(country)) throw new HttpError(400, "Please choose your country.", "bad_country");
+  if (!SHIP_COUNTRIES.includes(country)) throw new HttpError(400, "We deliver to Canada, the USA and India. Please choose one of those.", "bad_country");
   if (!out.address.line1 || !out.address.city) throw new HttpError(400, "Please enter your street address and city.", "bad_address");
   if (!out.address.line2) throw new HttpError(400, "Please enter your apartment, suite or unit number.", "bad_unit");
   if (country === "CA" && !/^[A-Z]\d[A-Z] ?\d[A-Z]\d$/.test(out.address.postal)) throw new HttpError(400, "Please enter a valid Canadian postal code, like M5V 2T6.", "bad_postal");
   if (country === "US" && !/^\d{5}(-\d{4})?$/.test(out.address.postal)) throw new HttpError(400, "Please enter a valid ZIP code.", "bad_postal");
-  if ((country === "CA" || country === "US") && !/^[A-Z]{2}$/.test(out.address.region)) throw new HttpError(400, country === "CA" ? "Please choose your province." : "Please choose your state.", "bad_region");
+  if (country === "IN" && !/^\d{3} ?\d{3}$/.test(out.address.postal)) throw new HttpError(400, "Please enter a valid 6-digit PIN code.", "bad_postal");
+  if (!/^[A-Z]{2}$/.test(out.address.region)) throw new HttpError(400, country === "CA" ? "Please choose your province." : "Please choose your state.", "bad_region");
   return out;
 }
 const feeFor = (delivery, ship) => (delivery.method === "pickup" ? 0 : delivery.address.country === "CA" ? ship.CA : delivery.address.country === "US" ? ship.US : ship.intl);
+// Each item can carry its own delivery cost per country (set in the Studio); the cart pays the highest one.
+// Items without their own cost use the shop's default for that country.
+const itemShipFee = (item, delivery, ship) => {
+  if (delivery.method === "pickup") return 0;
+  const own = item && item.shipping && item.shipping[delivery.address.country];
+  return own !== undefined && own !== null && String(own) !== "" && Number.isFinite(Number(own)) && Number(own) >= 0 ? Number(own) : feeFor(delivery, ship);
+};
+// GST/HST on Canadian orders (items + delivery), by province; US and India orders are exports with no Canadian tax.
+// On only when content/settings.json has tax.enabled and the business's GST/HST number.
+const HST = { ON: 13, NB: 15, NL: 15, PE: 15, NS: 14 };
+function taxOf(settings, delivery, base) {
+  const t = (settings && settings.tax) || {};
+  const none = { amount: 0, rate: 0, label: "", number: "" };
+  if (!t.enabled || !delivery) return none;
+  if (delivery.method !== "pickup" && delivery.address.country !== "CA") return none;
+  const prov = delivery.method === "pickup" ? "ON" : delivery.address.region;
+  const rate = HST[prov] || 5;
+  return { amount: Number(money((base * rate) / 100)), rate, label: `${HST[prov] ? "HST" : "GST"} (${rate}%)`, number: clean(t.number, 40) };
+}
+const taxRec = (tax) => (tax && tax.amount > 0 ? { tax: tax.amount, taxLabel: tax.label, taxNumber: tax.number } : {});
 const addressText = (d) => (d.method === "pickup" ? "Pickup" : [d.address.line1, d.address.line2, d.address.city, d.address.region, d.address.postal, d.address.country].filter(Boolean).join(", "));
 
 // Checks the cart against the repo (stock, real prices) and works out the delivery fee.
@@ -340,6 +364,7 @@ async function prepareCart(env, body) {
   const currency = settings.currency || "CAD";
 
   const lines = [];
+  const fees = [];
   for (const [id, qty] of wanted) {
     const { data: item } = await loadItem(env, id);
     if (item.auction) throw new HttpError(409, `“${item.title}” is being auctioned, so it can't be bought from the cart. Place a bid instead.`, "auction");
@@ -349,22 +374,24 @@ async function prepareCart(env, body) {
     const price = Number(item.price);
     if (!(price > 0)) throw new HttpError(400, `“${item.title}” has no price yet.`, "no_price");
     lines.push({ id, title: String(item.title).slice(0, 120), qty, price: Number(money(price)), image: item.image || "" });
+    if (delivery) fees.push(itemShipFee(item, delivery, ship));
   }
   const subtotal = Number(money(lines.reduce((t, l) => t + l.price * l.qty, 0)));
-  const shipping = delivery ? Number(money(feeFor(delivery, ship))) : 0;
-  const total = money(subtotal + shipping);
-  return { lines, delivery, subtotal, shipping, total, currency, settings };
+  const shipping = delivery ? Number(money(fees.length ? Math.max(...fees) : feeFor(delivery, ship))) : 0;
+  const tax = taxOf(settings, delivery, subtotal + shipping);
+  const total = money(subtotal + shipping + tax.amount);
+  return { lines, delivery, subtotal, shipping, tax, total, currency, settings };
 }
 
 async function createOrder(env, request) {
   const body = await request.json().catch(() => ({}));
-  const { lines, delivery, subtotal, shipping, total, currency } = await prepareCart(env, body);
+  const { lines, delivery, subtotal, shipping, tax, total, currency } = await prepareCart(env, body);
 
   const unit = {
     reference_id: "cart",
     custom_id: lines.length === 1 ? `${lines[0].id}|${lines[0].qty}` : "cart",
     description: (lines.length === 1 ? lines[0].title : `${lines.length} pieces from Sruthi Arts`).slice(0, 127),
-    amount: { currency_code: currency, value: total, breakdown: { item_total: { currency_code: currency, value: money(subtotal) }, shipping: { currency_code: currency, value: money(shipping) } } },
+    amount: { currency_code: currency, value: total, breakdown: { item_total: { currency_code: currency, value: money(subtotal) }, shipping: { currency_code: currency, value: money(shipping) }, ...(tax.amount > 0 ? { tax_total: { currency_code: currency, value: money(tax.amount) } } : {}) } },
     items: lines.map((l) => ({ name: l.title, sku: l.id.slice(0, 127), quantity: String(l.qty), unit_amount: { currency_code: currency, value: money(l.price) }, category: "PHYSICAL_GOODS" })),
   };
   if (delivery && delivery.method === "ship") {
@@ -387,7 +414,7 @@ async function createOrder(env, request) {
     throw new HttpError(502, "PayPal couldn't start the checkout. Please try again.", "paypal_create");
   }
   // Keep the cart and delivery details privately until the payment is captured (3 hours).
-  if (env.ORDERS) await env.ORDERS.put(`pending:${res.data.id}`, JSON.stringify({ lines, delivery, subtotal, shipping, currency }), { expirationTtl: 3 * 3600 });
+  if (env.ORDERS) await env.ORDERS.put(`pending:${res.data.id}`, JSON.stringify({ lines, delivery, subtotal, shipping, ...taxRec(tax), currency }), { expirationTtl: 3 * 3600 });
   return json({ id: res.data.id, subtotal, shipping, total: Number(total), currency });
 }
 
@@ -421,7 +448,7 @@ async function placeRequest(env, request, ctx) {
   if (await rateLimited(env, request)) throw new HttpError(429, "Too many orders from this connection. Please try again later or message Sruthi.", "rate");
   const body = await request.json().catch(() => ({}));
   if (!Array.isArray(body.items)) throw new HttpError(400, "Your cart is empty.", "empty");
-  const { lines, delivery, subtotal, shipping, total, currency, settings } = await prepareCart(env, body);
+  const { lines, delivery, subtotal, shipping, tax, total, currency, settings } = await prepareCart(env, body);
   const payWith = body.payWith === "etransfer" ? "etransfer" : "paypalme";
   const et = etransferOf(settings);
   const user = paypalMeUser(settings.paypal);
@@ -441,7 +468,7 @@ async function placeRequest(env, request, ctx) {
   const payUrl = payWith === "paypalme" ? `https://www.paypal.me/${encodeURIComponent(user)}/${total}${currency}` : "";
   const payTo = payWith === "etransfer" ? et.email : "";
   const order = {
-    number, orderId: number, payment: payWith, items: lines, subtotal, shipping, amount: total, currency, delivery,
+    number, orderId: number, payment: payWith, items: lines, subtotal, shipping, ...taxRec(tax), amount: total, currency, delivery,
     addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock, payUrl, ...(payTo ? { payTo } : {}),
     stockTaken: stock.every((x) => x.left !== null), status: "awaiting", tracking: "", createdAt: new Date(now).toISOString(),
   };
@@ -467,7 +494,7 @@ async function captureOrder(env, orderId, ctx, request) {
     securityLog("capture_unknown_order", request, { orderId });
     throw new HttpError(400, "This checkout has expired. Please start again. You have not been charged.", "bad_order");
   }
-  const expected = money(Number(pending.subtotal) + Number(pending.shipping));
+  const expected = money(Number(pending.subtotal) + Number(pending.shipping) + Number(pending.tax || 0));
   // Check the PayPal order before taking any money: amount and currency must match what the server priced.
   const check = await paypalGet(env, `/v2/checkout/orders/${orderId}`);
   const amt = check.ok && check.data.purchase_units && check.data.purchase_units[0] && check.data.purchase_units[0].amount;
@@ -562,9 +589,9 @@ async function squareCheckout(env, request, ctx) {
   if (!squareReady(env)) throw new HttpError(503, "Card checkout isn't set up yet. Please choose another way to pay.", "no_square");
   const body = await request.json().catch(() => ({}));
   if (!Array.isArray(body.items)) throw new HttpError(400, "Your cart is empty.", "empty");
-  const { lines, delivery, subtotal, shipping, total, currency, settings } = await prepareCart(env, body);
+  const { lines, delivery, subtotal, shipping, tax, total, currency, settings } = await prepareCart(env, body);
   if (!squareOf(settings).enabled) throw new HttpError(400, "Card checkout isn't switched on. Please choose another way to pay.", "no_square");
-  if (!squareAllowed(delivery)) throw new HttpError(400, "Card checkout is for Canada and the US. Please choose another way to pay.", "square_country");
+  if (!squareAllowed(delivery)) throw new HttpError(400, "Card checkout isn't available for this address. Please message Sruthi.", "square_country");
   if (currency !== "CAD" && currency !== "USD") throw new HttpError(400, "Card checkout needs the shop currency to be CAD.", "square_currency");
 
   const now = Date.now();
@@ -582,6 +609,7 @@ async function squareCheckout(env, request, ctx) {
   const back = `${shopUrl(env)}/?paid=${encodeURIComponent(number)}&t=${encodeURIComponent(payToken)}`;
   const lineItems = lines.map((l) => ({ name: l.title.slice(0, 255), quantity: String(l.qty), base_price_money: { amount: cents(l.price), currency } }));
   if (shipping > 0) lineItems.push({ name: delivery.method === "pickup" ? "Pickup" : `Delivery (${countryLabel(delivery.address.country)})`, quantity: "1", base_price_money: { amount: cents(shipping), currency } });
+  if (tax.amount > 0) lineItems.push({ name: tax.number ? `${tax.label} · GST/HST no. ${tax.number}` : tax.label, quantity: "1", base_price_money: { amount: cents(tax.amount), currency } });
   const res = await square(env, "POST", "/v2/online-checkout/payment-links", {
     idempotency_key: number,
     order: { location_id: env.SQUARE_LOCATION_ID, reference_id: number, line_items: lineItems },
@@ -596,7 +624,7 @@ async function squareCheckout(env, request, ctx) {
     throw new HttpError(502, "Card checkout couldn't start. Please try again in a moment. You have not been charged.", "square_create");
   }
   const order = {
-    number, orderId: number, payment: "square", items: lines, subtotal, shipping, amount: total, currency, delivery,
+    number, orderId: number, payment: "square", items: lines, subtotal, shipping, ...taxRec(tax), amount: total, currency, delivery,
     addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock,
     stockTaken: stock.every((x) => x.left !== null), status: "awaiting", tracking: "", createdAt: iso(now), payBy: iso(now + SQUARE_HOLD_MS),
     payToken, square: { linkId: link.id, orderId: link.order_id, url: link.url },
@@ -716,9 +744,9 @@ async function squarePay(env, request, ctx) {
   const sourceId = String(body.sourceId || "");
   if (!/^[A-Za-z0-9:_\-]{10,300}$/.test(sourceId)) throw new HttpError(400, "Your payment details didn't come through. Please try again.", "bad_source");
   const method = ["card", "apple_pay", "google_pay"].includes(body.method) ? body.method : "card";
-  const { lines, delivery, subtotal, shipping, total, currency, settings } = await prepareCart(env, body);
+  const { lines, delivery, subtotal, shipping, tax, total, currency, settings } = await prepareCart(env, body);
   if (!squareOf(settings).enabled) throw new HttpError(400, "Card payments aren't switched on. Please choose another way to pay.", "no_square");
-  if (!squareAllowed(delivery)) throw new HttpError(400, "Card payments here are for Canada and the US. Please choose another way to pay.", "square_country");
+  if (!squareAllowed(delivery)) throw new HttpError(400, "Card payments aren't available for this address. Please message Sruthi.", "square_country");
   if (currency !== "CAD" && currency !== "USD") throw new HttpError(400, "Card payments need the shop currency to be CAD.", "square_currency");
 
   const now = Date.now();
@@ -752,7 +780,7 @@ async function squarePay(env, request, ctx) {
   const card = pay.card_details && pay.card_details.card;
   const wallet = pay.wallet_details && pay.wallet_details.brand;
   const order = {
-    number, orderId: number, payment: "square", method, items: lines, subtotal, shipping, amount: money(pay.amount_money.amount / 100), currency, delivery,
+    number, orderId: number, payment: "square", method, items: lines, subtotal, shipping, ...taxRec(tax), amount: money(pay.amount_money.amount / 100), currency, delivery,
     addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock, stockTaken: stock.every((x) => x.left !== null),
     status: "new", tracking: "", createdAt: iso(now), paidAt: iso(Date.now()), captureId: pay.id,
     payer: { name: delivery.name, email: pay.buyer_email_address || delivery.email, captureId: pay.id, card: card ? `${method === "apple_pay" ? "Apple Pay · " : method === "google_pay" ? "Google Pay · " : ""}${card.card_brand || "Card"} ••${card.last_4 || ""}` : wallet || method },
@@ -785,7 +813,7 @@ async function notifyWhatsApp(env, o) {
       `${o.test ? "TEST (sandbox, not real money) — " : ""}New order ${o.number}: ${what}`,
       o.status === "awaiting"
         ? `To pay by ${o.payment === "etransfer" ? "Interac e-Transfer" : "PayPal.me"}: ${o.amount} ${o.currency}${o.shipping ? ` (incl. ${o.shipping} delivery)` : ""} — check ${o.payment === "etransfer" ? "the bank" : "PayPal"}, then mark Paid in the studio`
-        : `Paid: ${o.amount} ${o.currency}${o.shipping ? ` (incl. ${o.shipping} delivery)` : ""}`,
+        : `Paid: ${o.amount} ${o.currency}${o.shipping ? ` (incl. ${o.shipping} delivery${Number(o.tax) > 0 ? `, ${o.tax} ${o.taxLabel || "tax"}` : ""})` : Number(o.tax) > 0 ? ` (incl. ${o.tax} ${o.taxLabel || "tax"})` : ""}`,
       `Customer: ${line(d.name)} · ${line(d.email)}${d.phone ? ` · ${d.phone}` : ""}`,
       d.method === "pickup" ? `Pickup: ${where}` : `Ship to: ${line(d.name)}, ${line(where)}`,
       d.note ? `Note: ${line(d.note)}` : "",
@@ -985,7 +1013,9 @@ function totalsText(o) {
   return [
     `Items: ${fmtMoney(Number(o.subtotal || 0), o.currency)}`,
     `${pickup ? "Pickup" : "Delivery"}: ${Number(o.shipping) > 0 ? fmtMoney(Number(o.shipping), o.currency) : "Free"}`,
+    ...(Number(o.tax) > 0 ? [`${o.taxLabel || "GST/HST"}: ${fmtMoney(Number(o.tax), o.currency)}`] : []),
     `Total: ${fmtMoney(Number(o.amount || 0), o.currency)} ${o.currency || ""}`.trim(),
+    ...(Number(o.tax) > 0 && o.taxNumber ? [`GST/HST registration no. ${o.taxNumber} (17222980 Canada Inc., operating as SruthiArts)`] : []),
   ].join("\n");
 }
 const countryLabel = (c) => { try { return new Intl.DisplayNames(["en"], { type: "region" }).of(c) || c; } catch { return c; } };

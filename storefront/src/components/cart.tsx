@@ -11,12 +11,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { InstagramIcon, PayPalIcon } from "@/components/icons";
+import { InstagramIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
 import { petals } from "@/components/effects";
 import {
-  type Buyer, type OrderResult, ApiError, COUNTRIES, PROVINCES, STATES, addressLines, api, countryName, deliveryPayload,
-  etransferAnswer, feeFor, squareFor, igHandle, igUrl, payMode, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
+  type Buyer, type OrderResult, COUNTRIES, DIAL, addressLines, api, countryName, deliveryPayload, fullPhone, regionsFor,
+  etransferAnswer, etransferFor, feeFor, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -31,9 +31,20 @@ function TestBanner({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl border border-dashed border-amber-500/50 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900">{children}</p>;
 }
 
+// Subtotal + delivery (the highest delivery cost among the items) + GST/HST for Canadian addresses.
+// The checkout server works out the same numbers; this is what the buyer sees before paying.
+function useTotals() {
+  const { shop, subtotal, buyer, lines } = useStore();
+  const fee = feeFor(shop.artist, buyer, lines.map((c) => c.p));
+  const tax = taxFor(shop.artist, buyer, subtotal + fee);
+  return { fee, tax, total: Math.round((subtotal + fee + tax.amount) * 100) / 100 };
+}
+
 function Totals({ withFee }: { withFee: boolean }) {
   const { shop, money, subtotal, buyer, currency } = useStore();
-  const fee = withFee ? feeFor(shop.artist, buyer) : 0;
+  const t = useTotals();
+  const fee = withFee ? t.fee : 0;
+  const taxOn = Boolean(shop.artist.tax && shop.artist.tax.enabled);
   const row = "flex items-baseline justify-between gap-4";
   return (
     <dl className="bg-muted/60 space-y-1.5 rounded-2xl p-4 text-sm">
@@ -42,8 +53,14 @@ function Totals({ withFee }: { withFee: boolean }) {
         <dt className="text-muted-foreground">{buyer.method === "pickup" && withFee ? "Pickup" : "Delivery"}</dt>
         <dd className="tabular-nums">{withFee ? (fee > 0 ? money(fee) : "Free") : "Next step"}</dd>
       </div>
+      {taxOn && (
+        <div className={row}>
+          <dt className="text-muted-foreground">{withFee && t.tax.label ? t.tax.label : "GST/HST"}</dt>
+          <dd className="tabular-nums">{withFee ? (t.tax.amount > 0 ? money(t.tax.amount) : "None (outside Canada)") : "Next step"}</dd>
+        </div>
+      )}
       <Separator className="my-2" />
-      <div className={cn(row, "text-base font-semibold")}><dt>Total</dt><dd className="tabular-nums">{money(subtotal + fee)} {currency}</dd></div>
+      <div className={cn(row, "text-base font-semibold")}><dt>Total</dt><dd className="tabular-nums">{money(withFee ? t.total : subtotal)} {currency}</dd></div>
     </dl>
   );
 }
@@ -68,7 +85,7 @@ function CartView() {
   const a = shop.artist;
   return (
     <div className="space-y-4">
-      {a.checkoutTest && <TestBanner>{payMode(a) === "paypal" ? "Test mode: payments use PayPal's sandbox. No real money is charged." : "Test mode: only people using the ?test link see this cart."}</TestBanner>}
+      {a.checkoutTest && <TestBanner>Test mode: only people using the ?test link see this cart.</TestBanner>}
       {!lines.length ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center">
           <div className="bg-secondary text-primary mb-2 grid size-16 place-items-center rounded-full"><ShoppingBag className="size-7" strokeWidth={1.5} /></div>
@@ -101,7 +118,7 @@ function CartView() {
           </ul>
           <Totals withFee={false} />
           <Button size="lg" className="w-full" onClick={() => setCartStep("details")}>Checkout</Button>
-          <p className={fine}>Pay securely on PayPal with your PayPal account or any debit or credit card.</p>
+          <p className={fine}>Pay securely by card, Apple Pay or Google Pay.</p>
         </>
       )}
     </div>
@@ -109,10 +126,10 @@ function CartView() {
 }
 
 // ---------- Step 2: delivery details ----------
-export function Field({ id, label, hint, children, className }: { id: string; label: string; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Field({ id, label, hint, children, className, required }: { id: string; label: string; hint?: React.ReactNode; children: React.ReactNode; className?: string; required?: boolean }) {
   return (
     <div className={cn("grid gap-1.5", className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id}>{label}{required && <><span aria-hidden="true" className="text-destructive -ml-1">*</span><span className="sr-only"> (required)</span></>}</Label>
       {children}
       {hint && <small className="text-muted-foreground text-xs">{hint}</small>}
     </div>
@@ -137,7 +154,8 @@ function DetailsView() {
   const input = (key: keyof Buyer, props: React.ComponentProps<typeof Input> = {}) => (
     <Input id={`f-${key}`} name={key} value={buyer[key]} onChange={set(key)} aria-invalid={inv(key)} {...props} />
   );
-  const regions = buyer.country === "CA" ? PROVINCES : buyer.country === "US" ? STATES : null;
+  const regions = regionsFor(buyer.country);
+  const dial = DIAL[method === "pickup" ? "CA" : buyer.country] || "";
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,39 +192,43 @@ function DetailsView() {
         ))}
       </RadioGroup>
 
+      <p className="text-muted-foreground -mb-2 text-xs">Fields marked <span className="text-destructive">*</span> are required.</p>
       <fieldset className="grid gap-3.5">
         <legend className="font-display mb-3 text-lg">Your details</legend>
-        <Field id="f-name" label="Full name">{input("name", { autoComplete: "name" })}</Field>
-        <Field id="f-email" label="Email" hint="For your receipt and order updates.">{input("email", { type: "email", autoComplete: "email", inputMode: "email" })}</Field>
-        <Field id="f-phone" label="Phone" hint={method === "pickup" ? "Required for pickup." : "Optional, in case the courier needs it."}>{input("phone", { type: "tel", autoComplete: "tel", inputMode: "tel" })}</Field>
+        <Field id="f-name" label="Full name" required>{input("name", { autoComplete: "name", "aria-required": true })}</Field>
+        <Field id="f-email" label="Email" required hint="For your receipt and order updates.">{input("email", { type: "email", autoComplete: "email", inputMode: "email", "aria-required": true })}</Field>
+        <Field id="f-phone" label="Phone" required={method === "pickup"} hint={method === "pickup" ? "Required for pickup." : "Optional, in case the courier needs it."}>
+          <div className="flex items-stretch gap-2">
+            <span className="bg-muted text-muted-foreground grid min-w-14 place-items-center rounded-xl border px-3 text-sm font-medium tabular-nums" aria-label={`Country code ${dial}`}>{dial}</span>
+            {input("phone", { type: "tel", autoComplete: "tel-national", inputMode: "tel", placeholder: buyer.country === "IN" && method !== "pickup" ? "98765 43210" : "416 555 0199", className: "flex-1" })}
+          </div>
+        </Field>
       </fieldset>
 
       {method === "ship" && (
         <fieldset className="grid gap-3.5">
           <legend className="font-display mb-3 text-lg">Delivery address</legend>
-          <Field id="f-country" label="Country">
-            <NativeSelect id="f-country" autoComplete="country" value={buyer.country}
-              onChange={(e) => { const c = e.target.value; setBuyer((b) => { const opts = c === "CA" ? PROVINCES : c === "US" ? STATES : null; return { ...b, country: c, region: opts && !opts[b.region] ? "" : b.region }; }); setErr(null); }}>
+          <Field id="f-country" label="Country" required hint="We deliver to Canada, the USA and India.">
+            <NativeSelect id="f-country" autoComplete="country" value={COUNTRIES.includes(buyer.country) ? buyer.country : "CA"} aria-required
+              onChange={(e) => { const c = e.target.value; setBuyer((b) => { const opts = regionsFor(c); return { ...b, country: c, region: opts && !opts[b.region] ? "" : b.region }; }); setErr(null); }}>
               {COUNTRIES.map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
             </NativeSelect>
           </Field>
-          <Field id="f-line1" label="Street address">{input("line1", { autoComplete: "address-line1", placeholder: "123 Maple Street" })}</Field>
-          <Field id="f-line2" label="Apartment, suite or unit number">{input("line2", { autoComplete: "address-line2", placeholder: "Unit 1009" })}</Field>
+          <Field id="f-line1" label="Street address" required>{input("line1", { autoComplete: "address-line1", placeholder: "123 Maple Street", "aria-required": true })}</Field>
+          <Field id="f-line2" label="Apartment, suite or unit number" required>{input("line2", { autoComplete: "address-line2", placeholder: "Unit 1009", "aria-required": true })}</Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field id="f-city" label="City">{input("city", { autoComplete: "address-level2" })}</Field>
-            <Field id="f-postal" label={buyer.country === "US" ? "ZIP code" : buyer.country === "CA" ? "Postal code" : "Postal code (if any)"}>
-              {input("postal", { autoComplete: "postal-code", autoCapitalize: "characters", placeholder: buyer.country === "CA" ? "M5V 2T6" : buyer.country === "US" ? "10001" : "" })}
+            <Field id="f-city" label="City" required>{input("city", { autoComplete: "address-level2", "aria-required": true })}</Field>
+            <Field id="f-postal" label={buyer.country === "US" ? "ZIP code" : buyer.country === "IN" ? "PIN code" : "Postal code"} required>
+              {input("postal", { autoComplete: "postal-code", autoCapitalize: "characters", placeholder: buyer.country === "CA" ? "M5V 2T6" : buyer.country === "US" ? "10001" : "500001", "aria-required": true })}
             </Field>
           </div>
-          {regions ? (
-            <Field id="f-region" label={buyer.country === "CA" ? "Province" : "State"}>
-              <NativeSelect id="f-region" value={regions[buyer.region] ? buyer.region : ""} onChange={set("region")} aria-invalid={inv("region")}>
+          {regions && (
+            <Field id="f-region" label={buyer.country === "CA" ? "Province" : "State"} required>
+              <NativeSelect id="f-region" value={regions[buyer.region] ? buyer.region : ""} onChange={set("region")} aria-invalid={inv("region")} aria-required>
                 <option value="">Choose…</option>
                 {Object.entries(regions).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
               </NativeSelect>
             </Field>
-          ) : (
-            <Field id="f-region" label="State / province / region (optional)">{input("region", { autoComplete: "address-level1" })}</Field>
           )}
         </fieldset>
       )}
@@ -239,7 +261,7 @@ function Recap() {
         <CardHeader><CardTitle className="text-sm">{buyer.method === "pickup" ? "Pickup" : "Delivering to"}</CardTitle><Button variant="link" size="sm" className="h-auto p-0" onClick={() => setCartStep("details")}>Change</Button></CardHeader>
         <CardContent>
           <address className="text-muted-foreground grid text-sm not-italic">{addressLines(shop.artist, buyer).map((l, i) => <span key={i}>{l}</span>)}</address>
-          <p className="text-muted-foreground mt-1 text-sm">{[buyer.email.trim(), buyer.phone.trim()].filter(Boolean).join(" · ")}</p>
+          <p className="text-muted-foreground mt-1 text-sm">{[buyer.email.trim(), fullPhone(buyer)].filter(Boolean).join(" · ")}</p>
         </CardContent>
       </Card>
       <Card className="gap-2 py-4">
@@ -264,13 +286,15 @@ function Status({ msg }: { msg: { text: string; error?: boolean } | null }) {
   return <p role="status" className={cn("min-h-5 text-center text-sm", msg?.error ? "text-destructive" : "text-muted-foreground")}>{msg?.text}</p>;
 }
 
-// PayPal.me or Interac e-Transfer: save the order (pieces are reserved), then the customer pays the exact total.
-function PayMeView({ onDone, payWith = "paypalme", compact = false }: { onDone: (d: Done) => void; payWith?: "paypalme" | "etransfer"; compact?: boolean }) {
-  const { shop, money, subtotal, buyer, lines, currency } = useStore();
+// Interac e-Transfer (when switched on in the Studio): save the order (pieces are reserved), then the customer
+// sends the exact total from their bank.
+function PayMeView({ onDone, compact = false }: { onDone: (d: Done) => void; compact?: boolean }) {
+  const payWith = "etransfer";
+  const { shop, money, buyer, lines, currency } = useStore();
   const a = shop.artist;
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
-  const total = subtotal + feeFor(a, buyer);
+  const { total } = useTotals();
   const place = async () => {
     setBusy(true); setMsg({ text: "Saving your order…" });
     try {
@@ -286,14 +310,10 @@ function PayMeView({ onDone, payWith = "paypalme", compact = false }: { onDone: 
       {!compact && <><Recap /><Totals withFee /></>}
       <ol className="text-muted-foreground list-decimal space-y-1.5 pl-5 text-sm marker:text-primary">
         <li><b className="text-foreground font-medium">Place your order.</b> Your pieces are reserved for you for 48 hours.</li>
-        {payWith === "etransfer"
-          ? <li><b className="text-foreground font-medium">Send an Interac e-Transfer</b> of the exact total from your bank's app. We show you the email and order number to use.</li>
-          : <li><b className="text-foreground font-medium">Pay on PayPal.</b> We open Sruthi's PayPal page with the exact total filled in. Pay with your PayPal balance or a card.</li>}
+        <li><b className="text-foreground font-medium">Send an Interac e-Transfer</b> of the exact total from your bank's app. We show you the email and order number to use.</li>
         <li><b className="text-foreground font-medium">Sruthi confirms</b>{buyer.method === "pickup" ? " and messages you to arrange the pickup." : " and ships to your address."}</li>
       </ol>
-      {payWith === "etransfer"
-        ? <Button size="lg" className="w-full" disabled={busy} onClick={place}><Landmark /> Place order · {money(total)} {currency}</Button>
-        : <Button size="lg" variant="paypal" className="w-full" disabled={busy} onClick={place}><PayPalIcon /> Place order · {money(total)} {currency}</Button>}
+      <Button size="lg" className="w-full" disabled={busy} onClick={place}><Landmark /> Place order · {money(total)} {currency}</Button>
       <Status msg={msg} />
     </div>
   );
@@ -330,9 +350,9 @@ function loadSquare(env: "sandbox" | "production") {
 }
 
 function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d: Done) => void }) {
-  const { shop, money, subtotal, buyer, lines, currency } = useStore();
+  const { shop, money, buyer, lines, currency } = useStore();
   const a = shop.artist;
-  const total = subtotal + feeFor(a, buyer);
+  const { total } = useTotals();
   const [state, setState] = React.useState<"loading" | "ready" | "busy" | "failed">("loading");
   const [wallets, setWallets] = React.useState<{ apple: boolean; google: boolean }>({ apple: false, google: false });
   const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
@@ -434,24 +454,32 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
   );
 }
 
-// Step 3 wrapper: card / Apple Pay / Google Pay (Square) for every buyer. PayPal only shows if Square is switched off.
-type Method = "square" | "etransfer" | "paypal";
+// Step 3 wrapper: card / Apple Pay / Google Pay (Square). Interac e-Transfer is added for Canadian buyers only
+// if it's switched on in the Studio.
+type Method = "square" | "etransfer";
 function PayStep({ onDone }: { onDone: (d: Done) => void }) {
   const { shop, buyer } = useStore();
   const a = shop.artist;
   const methods: Method[] = [];
   if (squareFor(a, buyer)) methods.push("square");
-  if (!methods.includes("square")) methods.push("paypal");
-  const [choice, setChoice] = React.useState<Method>(methods[0]);
+  if (etransferFor(a, buyer)) methods.push("etransfer");
+  const [choice, setChoice] = React.useState<Method>(methods[0] || "square");
+  const ig = igHandle(a);
   const view = (m: Method, compact = false) =>
-    m === "square" ? <SquareView key="sq" compact={compact} onDone={onDone} />
-      : m === "etransfer" ? <PayMeView key="et" onDone={onDone} payWith="etransfer" compact={compact} />
-        : payMode(a) === "paypal" ? <PayPalView key="pp" onDone={onDone} compact={compact} /> : <PayMeView key="pm" onDone={onDone} compact={compact} />;
+    m === "square" ? <SquareView key="sq" compact={compact} onDone={onDone} /> : <PayMeView key="et" onDone={onDone} compact={compact} />;
+  if (!methods.length) {
+    return (
+      <div className="space-y-4">
+        <Recap />
+        <Totals withFee />
+        <p className="bg-secondary text-secondary-foreground rounded-2xl px-4 py-3 text-sm">Online payment is paused for a moment. {ig ? <>Please message <a className="text-primary underline underline-offset-4" href={igUrl(a)} target="_blank" rel="noopener">@{ig}</a> to order.</> : "Please try again soon."}</p>
+      </div>
+    );
+  }
   if (methods.length === 1) return view(methods[0]);
   const info: Record<Method, [string, string, React.ReactNode]> = {
     square: ["Card, Apple Pay or Google Pay", "Pay now. Confirmed instantly.", <CreditCard className="size-4" />],
     etransfer: ["Interac e-Transfer", "From your Canadian bank's app. No fees.", <Landmark className="size-4" />],
-    paypal: ["PayPal or card", payMode(a) === "paypal" ? "PayPal balance, debit or credit card." : "On Sruthi's PayPal page: PayPal balance or a card.", <PayPalIcon className="size-4" />],
   };
   return (
     <div className="space-y-4">
@@ -540,73 +568,6 @@ export function loadPayPal(clientId: string, currency: string) {
   return sdkPromise;
 }
 
-// PayPal mode: PayPal/card buttons; the Worker creates and captures the order.
-function PayPalView({ onDone, compact = false }: { onDone: (d: Done) => void; compact?: boolean }) {
-  const { shop, buyer, lines, currency } = useStore();
-  const a = shop.artist;
-  const box = React.useRef<HTMLDivElement>(null);
-  const [state, setState] = React.useState<"loading" | "ready" | "busy">("loading");
-  const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
-  // Latest cart and buyer for PayPal's callbacks, which are created once.
-  const latest = React.useRef({ lines, buyer });
-  latest.current = { lines, buyer };
-  const ig = igHandle(a);
-
-  React.useEffect(() => {
-    let alive = true;
-    let buttons: PayPalButtons | null = null;
-    loadPayPal(a.paypalClientId || "", currency).then((paypal) => {
-      if (!alive || !box.current) return;
-      setState("ready");
-      buttons = paypal.Buttons({
-        style: { layout: "vertical", shape: "pill", color: "gold", label: "pay", height: 48 },
-        createOrder: async () => {
-          setMsg(null);
-          try {
-            const { lines, buyer } = latest.current;
-            return (await postJson<{ id: string }>(api(a, "/api/orders"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer) })).id;
-          } catch (e) {
-            setMsg({ text: (e as Error).message, error: true });
-            throw e;
-          }
-        },
-        onApprove: async (data: { orderID: string }, actions: { restart: () => void }) => {
-          setMsg({ text: "Confirming your payment…" }); setState("busy");
-          try {
-            const r = await postJson<OrderResult>(api(a, `/api/orders/${data.orderID}/capture`));
-            onDone({ kind: "paid", r });
-          } catch (e) {
-            setState("ready");
-            setMsg({ text: (e as Error).message, error: true });
-            if (e instanceof ApiError && e.data.restart) return actions.restart();
-          }
-        },
-        onCancel: () => setMsg({ text: "Payment cancelled. Nothing was charged." }),
-        onError: () => setMsg((m) => m || { text: "PayPal hit a problem. Please try again in a moment.", error: true }),
-      });
-      buttons.render(box.current).catch(() => {});
-    }).catch(() => {
-      if (!alive) return;
-      setState("ready");
-      setMsg({ text: "Payment couldn't load. Check your connection and try again" + (ig ? `, or message @${ig} to order.` : "."), error: true });
-    });
-    return () => { alive = false; buttons?.close?.(); };
-  }, []);
-
-  return (
-    <div className="space-y-4">
-      {a.checkoutTest && <TestBanner>Test mode: use a PayPal sandbox buyer account. No real money is charged.</TestBanner>}
-      {!compact && <><Recap /><Totals withFee /></>}
-      <div className={cn("min-h-[110px] transition-opacity", state === "busy" && "pointer-events-none opacity-50")}>
-        {state === "loading" && <div className="grid gap-2.5"><span className="bg-muted h-12 animate-pulse rounded-full" /><span className="bg-muted h-12 animate-pulse rounded-full" /></div>}
-        <div ref={box} />
-      </div>
-      <Status msg={msg} />
-      <p className={fine}>You'll pay securely with PayPal or any debit or credit card. Your card details never touch this site.</p>
-    </div>
-  );
-}
-
 // ---------- Done ----------
 // What to send, and where, for an Interac e-Transfer order. Each value has a copy button for the bank app.
 function EtransferSteps({ r }: { r: OrderResult }) {
@@ -639,7 +600,6 @@ function DoneView({ done }: { done: Done }) {
   const { r, kind } = done;
   const ig = igHandle(shop.artist);
   const first = buyer.name.trim().split(/\s+/)[0] || "";
-  const [copied, setCopied] = React.useState(false);
   const pickup = (r.method || buyer.method) === "pickup";
   return (
     <div className="flex flex-col items-center gap-3 py-4 text-center">
@@ -661,19 +621,9 @@ function DoneView({ done }: { done: Done }) {
       <ul className="text-muted-foreground text-sm">{(r.items || []).map((i, k) => <li key={k}>{i.title} × {i.qty}</li>)}</ul>
       {kind === "saved" && r.payment === "etransfer" ? (
         <EtransferSteps r={r} />
-      ) : kind === "saved" ? (
-        <>
-          <p className="bg-secondary text-secondary-foreground rounded-2xl px-4 py-3 text-sm">Pay the total on PayPal, and write your payment reference in the PayPal note so Sruthi can match your payment.</p>
-          <Button asChild size="lg" variant="paypal" className="w-full"><a href={r.payUrl} target="_blank" rel="noopener"><PayPalIcon /> Pay {money(Number(r.total))} {r.currency || ""} on PayPal</a></Button>
-          <Button variant="link" size="sm" onClick={async () => { try { await navigator.clipboard.writeText(r.number || ""); setCopied(true); } catch { /* clipboard blocked */ } }}>
-            {copied ? <><Check /> Order number copied</> : `Copy order number ${r.number}`}
-          </Button>
-          {r.emailed && <p className="text-muted-foreground text-sm">We've also emailed this link and your order details to {buyer.email.trim()}.</p>}
-          <p className="text-muted-foreground text-sm">{pickup ? "Once the payment arrives, Sruthi will message you to arrange the pickup." : "Once the payment arrives, Sruthi will pack and ship your order to the address you gave."}</p>
-        </>
       ) : (
         <>
-          <p className="text-sm">Paid {money(Number(r.total))} {r.currency || ""}. {r.payment === "square" ? (r.emailed ? "Your payment confirmation and Square's receipt are on their way to" : "Square is emailing your receipt to") : r.emailed ? "Your payment confirmation and PayPal's receipt are on their way to" : "PayPal is emailing your receipt to"} {buyer.email.trim() || "your email"}.</p>
+          <p className="text-sm">Paid {money(Number(r.total))} {r.currency || ""}. {r.emailed ? "Your payment confirmation and receipt are on their way to" : "Your receipt is on its way to"} {buyer.email.trim() || "your email"}.</p>
           {r.emailed && <p className="text-muted-foreground text-sm">{pickup ? "" : "We'll email you again when it ships. "}Check your spam folder if it doesn't arrive in a few minutes.</p>}
           <p className="text-muted-foreground text-sm">{pickup ? "Sruthi has your order and will message you to arrange the pickup." : "Sruthi has your order and will ship it to the address you gave. Keep your order number handy if you have questions."}</p>
         </>
