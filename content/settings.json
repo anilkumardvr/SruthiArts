@@ -5,7 +5,7 @@
   "paypal": "SruthirikaKoora",
   "currency": "CAD",
   "shipping": {
-    "CA": 15,
+    "CA": 20,
     "US": 25,
     "intl": 30,
     "pickup": false,
