@@ -1613,6 +1613,86 @@ async function paypalStatus(env) {
   return json({ clientIdSet, secretSet, env: env.PAYPAL_ENV === "live" ? "live" : "sandbox", clientId: clientIdSet ? String(env.PAYPAL_CLIENT_ID) : "", credentialsWork });
 }
 
+// ---------- Shop insights (views, people online, active carts) ----------
+// Anonymous: the shop sends a random id kept in the visitor's browser, never names, emails or IPs. One Durable
+// Object ("STATS", SQLite) holds the counts. Carts are only item ids + quantities; the Studio adds titles/prices.
+const VID = /^[a-z0-9]{16,40}$/;
+const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|curl|wget|python|headless|lighthouse|pingdom|uptime/i;
+async function track(env, request) {
+  if (!env.STATS) return json({ ok: true });
+  const ua = request.headers.get("user-agent") || "";
+  if (!ua || BOT_UA.test(ua)) return json({ ok: true });
+  const b = await request.json().catch(() => ({}));
+  const vid = String(b.vid || "");
+  if (!VID.test(vid)) throw new HttpError(400, "Bad visitor id.", "bad_vid");
+  const type = ["view", "ping", "cart"].includes(b.type) ? b.type : "";
+  if (!type) throw new HttpError(400, "Bad event.", "bad_event");
+  let items = null;
+  if (type === "cart" || (type === "view" && Array.isArray(b.items))) {
+    items = (Array.isArray(b.items) ? b.items : []).slice(0, 30)
+      .map((x) => ({ id: String((x && x.id) || "").slice(0, 80), qty: Math.max(0, Math.min(99, Math.floor(Number(x && x.qty) || 0))) }))
+      .filter((x) => /^[a-z0-9-]{1,80}$/.test(x.id) && x.qty > 0);
+  }
+  const country = request.cf && typeof request.cf.country === "string" ? request.cf.country.slice(0, 2) : "";
+  await statsObj(env).record({ type, vid, items, country, now: Date.now() });
+  return json({ ok: true });
+}
+const statsObj = (env) => env.STATS.get(env.STATS.idFromName("shop"));
+
+export class Stats extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, views INTEGER NOT NULL DEFAULT 0, visitors INTEGER NOT NULL DEFAULT 0)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS seen (day TEXT NOT NULL, vid TEXT NOT NULL, PRIMARY KEY (day, vid))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS visitors (vid TEXT PRIMARY KEY, first INTEGER NOT NULL, last INTEGER NOT NULL, country TEXT)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS carts (vid TEXT PRIMARY KEY, items TEXT NOT NULL, count INTEGER NOT NULL, updated INTEGER NOT NULL, country TEXT)");
+  }
+  // Days are counted in Toronto time so "today" matches Sruthi's day.
+  day(now) { return new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Toronto" }); }
+  record({ type, vid, items, country, now }) {
+    const day = this.day(now);
+    const v = this.sql.exec("SELECT last FROM visitors WHERE vid = ?", vid).toArray()[0];
+    if (!v) this.sql.exec("INSERT INTO visitors (vid, first, last, country) VALUES (?, ?, ?, ?)", vid, now, now, country);
+    else if (now - v.last > 30000) this.sql.exec("UPDATE visitors SET last = ?, country = ? WHERE vid = ?", now, country, vid);
+    if (type === "view") {
+      this.sql.exec("INSERT INTO days (day, views, visitors) VALUES (?, 1, 0) ON CONFLICT(day) DO UPDATE SET views = views + 1", day);
+      const seen = this.sql.exec("SELECT 1 AS x FROM seen WHERE day = ? AND vid = ?", day, vid).toArray().length > 0;
+      if (!seen) {
+        this.sql.exec("INSERT INTO seen (day, vid) VALUES (?, ?)", day, vid);
+        this.sql.exec("UPDATE days SET visitors = visitors + 1 WHERE day = ?", day);
+      }
+    }
+    if (items) {
+      const count = items.reduce((t, x) => t + x.qty, 0);
+      if (count > 0) this.sql.exec("INSERT INTO carts (vid, items, count, updated, country) VALUES (?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET items = excluded.items, count = excluded.count, updated = excluded.updated, country = excluded.country", vid, JSON.stringify(items), count, now, country);
+      else this.sql.exec("DELETE FROM carts WHERE vid = ?", vid);
+    }
+    // Tidy up now and then: per-day visitor lists after 40 days, carts untouched for 30 days.
+    if (Math.random() < 0.02) {
+      this.sql.exec("DELETE FROM seen WHERE day < ?", this.day(now - 40 * 864e5));
+      this.sql.exec("DELETE FROM carts WHERE updated < ?", now - 30 * 864e5);
+    }
+  }
+  summary(now) {
+    const today = this.day(now);
+    const days = this.sql.exec("SELECT day, views, visitors FROM days ORDER BY day DESC LIMIT 30").toArray().reverse();
+    const sum = (n, k) => days.slice(-n).reduce((t, d) => t + d[k], 0);
+    const all = this.sql.exec("SELECT COALESCE(SUM(views), 0) AS v FROM days").one().v;
+    const people = this.sql.exec("SELECT count(*) AS c FROM visitors").one().c;
+    const online = this.sql.exec("SELECT count(*) AS c FROM visitors WHERE last > ?", now - 5 * 60000).one().c;
+    const carts = this.sql.exec("SELECT items, count, updated, country FROM carts WHERE updated > ? ORDER BY updated DESC LIMIT 100", now - 30 * 864e5).toArray()
+      .map((c) => ({ items: JSON.parse(c.items), count: c.count, updated: new Date(c.updated).toISOString(), country: c.country || "" }));
+    const t = days.find((d) => d.day === today) || { views: 0, visitors: 0 };
+    return { today: { views: t.views, visitors: t.visitors }, week: { views: sum(7, "views"), visitors: sum(7, "visitors") }, month: { views: sum(30, "views"), visitors: sum(30, "visitors") },
+      allTime: { views: all, visitors: people }, online, days, carts, since: days[0] ? days[0].day : today };
+  }
+}
+async function adminStats(env) {
+  if (!env.STATS) return json({ ready: false });
+  return json({ ready: true, ...(await statsObj(env).summary(Date.now())) });
+}
+
 // ---------- Router ----------
 export default {
   async fetch(request, env, ctx) {
@@ -1660,6 +1740,12 @@ export default {
         fromShop();
         await limit(env, request, "create", LIMITS.create);
         res = await squareCheckout(env, request, ctx);
+      } else if (url.pathname === "/api/track" && request.method === "POST") {
+        fromShop();
+        res = await track(env, request);
+      } else if (url.pathname === "/api/admin/stats" && request.method === "GET") {
+        await requireAdmin(env, request);
+        res = await adminStats(env);
       } else if (url.pathname === "/api/square/config" && request.method === "GET") {
         res = squareConfig(env);
       } else if (url.pathname === "/api/square/pay" && request.method === "POST") {

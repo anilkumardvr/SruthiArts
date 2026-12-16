@@ -176,6 +176,61 @@
       S.auctions = data.auctions || []; S.auctionsError = "";
     } catch (e) { S.auctions = []; S.auctionsError = e.message; }
   }
+  // Shop insights: views, people online, active carts (anonymous counts kept by the checkout server).
+  async function loadStats() {
+    const api = checkoutApi();
+    if (!api) { S.stats = { ready: false }; return; }
+    try {
+      const res = await fetch(`${api}/api/admin/stats`, { headers: { authorization: `Bearer ${S.token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Insights unavailable (${res.status})`);
+      S.stats = data; S.statsError = "";
+    } catch (e) { S.stats = S.stats || { ready: false }; S.statsError = e.message; }
+  }
+  function renderInsights() {
+    const slot = document.getElementById("insights");
+    if (slot) slot.replaceChildren(insightsCard());
+  }
+  function insightsCard() {
+    const st = S.stats;
+    const head = el("div", { class: "ins-head" },
+      el("h2", { text: "Shop insights" }),
+      el("button", { type: "button", class: "link", onclick: async (e) => { e.currentTarget.disabled = true; await loadStats(); renderInsights(); } }, "Refresh"));
+    if (!st) return el("section", { class: "insights" }, head, el("div", { class: "ins-grid" }, Array.from({ length: 4 }, () => el("div", { class: "ins-tile skeleton" }))));
+    if (!st.ready) return el("section", { class: "insights" }, head, el("p", { class: "muted", text: S.statsError || "Insights start counting once the checkout server is updated." }));
+    const n = (x) => Number(x || 0).toLocaleString("en-CA");
+    const tile = (big, label, sub, cls = "") => el("div", { class: `ins-tile ${cls}` }, el("b", { text: big }), el("span", { text: label }), sub ? el("small", { text: sub }) : null);
+    const byId = Object.fromEntries(S.items.map((i) => [i.id, i]));
+    const carts = (st.carts || []).map((c) => ({ ...c, lines: c.items.map((x) => ({ ...x, it: byId[x.id] })).filter((x) => x.it), at: Date.parse(c.updated) })).filter((c) => c.lines.length);
+    const day = Date.now() - 864e5;
+    const fresh = carts.filter((c) => c.at > day);
+    const value = (list) => list.reduce((t, c) => t + c.lines.reduce((u, x) => u + Number(x.it.price || 0) * x.qty, 0), 0);
+    const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+    // Last 14 days, as little bars.
+    const days = (st.days || []).slice(-14);
+    const max = Math.max(1, ...days.map((d) => d.views));
+    const chart = el("div", { class: "ins-chart", role: "img", "aria-label": `Page views, last ${days.length} days: ${days.map((d) => `${d.day} ${d.views}`).join(", ")}` },
+      days.map((d) => el("div", { class: "bar", title: `${d.day}: ${d.views} views, ${d.visitors} visitors` }, el("i", { style: `height:${Math.max(4, Math.round((d.views / max) * 100))}%` }), el("span", { text: d.day.slice(8) }))));
+    const list = el("div", { class: "ins-carts", hidden: true },
+      carts.length ? carts.map((c) => el("div", { class: "ins-cart" },
+        el("div", { class: "thumbs" }, c.lines.slice(0, 3).map((x) => el("img", { src: imgUrl(x.it.image), alt: "" }))),
+        el("div", {}, el("b", { text: c.lines.map((x) => `${x.it.title}${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(", ") }),
+          el("small", { text: [money(c.lines.reduce((u, x) => u + Number(x.it.price || 0) * x.qty, 0)), ago(c.at), c.country].filter(Boolean).join(" · ") }))))
+        : el("p", { class: "muted", text: "No carts with items right now." }),
+      el("p", { class: "muted small", text: "Visitors aren't named: you see what's in a cart, not who it belongs to. A cart leaves this list when it's bought or emptied, or after 30 days." }));
+    const cartTile = el("button", { type: "button", class: "ins-tile carts", "aria-expanded": "false", onclick: (e) => { list.hidden = !list.hidden; e.currentTarget.setAttribute("aria-expanded", String(!list.hidden)); } },
+      el("b", { text: n(carts.length) }), el("span", { text: carts.length === 1 ? "active cart" : "active carts" }),
+      el("small", { text: carts.length ? `${n(fresh.length)} in the last 24 h · ${money(value(carts))} in carts · tap to see` : "Nobody has items in their cart" }));
+    return el("section", { class: "insights" }, head,
+      el("div", { class: "ins-grid" },
+        tile(n(st.online), "online now", "on the shop in the last 5 minutes", "live"),
+        tile(n(st.today.views), "views today", `${n(st.today.visitors)} ${st.today.visitors === 1 ? "person" : "people"}`),
+        tile(n(st.week.views), "views this week", `${n(st.week.visitors)} visits`),
+        tile(n(st.allTime.views), "views in total", `${n(st.allTime.visitors)} people since ${new Date(`${st.since}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}`)),
+      cartTile, list,
+      days.length > 1 ? el("div", { class: "ins-chart-wrap" }, el("small", { class: "muted", text: "Page views, last 14 days" }), chart) : null,
+      el("p", { class: "muted small", text: "Your own visits on this device aren't counted." }));
+  }
   async function adminPost(path) {
     const res = await fetch(`${checkoutApi()}${path}`, { method: "POST", headers: { authorization: `Bearer ${S.token}` } });
     const data = await res.json().catch(() => ({}));
@@ -241,6 +296,9 @@
     render();
     loadOrders().then(() => { renderNavBadges(); if (["orders", "unpaid", "auctions"].includes(S.tab)) renderView(); });
     loadAuctions().then(() => { if (S.tab === "auctions") renderView(); });
+    loadStats().then(renderInsights);
+    // Sruthi's own visits to the shop from this device aren't counted in the insights.
+    try { localStorage.setItem("sruthiarts.notrack", "1"); } catch { /* private mode */ }
   }
   function skeleton() {
     return el("div", {}, el("div", { class: "topbar" }, logo()),
@@ -291,6 +349,7 @@
             el("button", { class: "btn", onclick: () => openComposer() }, "New post"),
             el("button", { class: "btn light", onclick: () => setTab("page") }, "Edit page"),
             el("a", { class: "btn light", href: "../", target: "_blank", rel: "noopener" }, "View shop"))),
+        el("div", { id: "insights" }, insightsCard()),
         el("nav", { class: "tabs", role: "tablist", style: `--tabs:${TABS.length}` },
           TABS.map((t) => el("button", { role: "tab", id: `tab-${t.id}`, "aria-selected": String(t.id === S.tab), onclick: () => setTab(t.id) }, icon(t.icon), el("span", { text: t.label }))),
           el("span", { class: "bar", style: `transform:translateX(${tabIndex * 100}%)` })),

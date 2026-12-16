@@ -100,6 +100,34 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--r
 .stats div { display: grid; }
 .stats b { font-size: 1.1rem; }
 .stats span { font-size: .8rem; color: var(--muted); }
+/* Shop insights */
+.insights { margin: 10px 16px 4px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(180deg, var(--soft), #fff); display: grid; gap: 12px; }
+.ins-head { display: flex; align-items: baseline; justify-content: space-between; }
+.ins-head h2 { margin: 0; font: 600 1rem/1.2 var(--body); }
+.ins-head .link { background: none; border: 0; color: var(--berry); font-size: .85rem; padding: 0; }
+.ins-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 700px) { .ins-grid { grid-template-columns: repeat(4, 1fr); } }
+.ins-tile { display: grid; gap: 1px; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 74px; }
+.ins-tile b { font: 700 1.45rem/1.1 var(--body); }
+.ins-tile span { font-size: .85rem; }
+.ins-tile small { color: var(--muted); font-size: .72rem; }
+.ins-tile.live b::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--leaf); vertical-align: middle; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+.ins-tile.carts { width: 100%; cursor: pointer; border-color: color-mix(in srgb, var(--rose) 45%, var(--line)); }
+.ins-tile.carts b { color: var(--berry); }
+.ins-carts { display: grid; gap: 8px; }
+.ins-cart { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+.ins-cart .thumbs { display: flex; }
+.ins-cart .thumbs img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; border: 2px solid #fff; margin-left: -10px; }
+.ins-cart .thumbs img:first-child { margin-left: 0; }
+.ins-cart b { display: block; font-size: .9rem; font-weight: 500; }
+.ins-cart small { color: var(--muted); font-size: .75rem; }
+.ins-chart-wrap { display: grid; gap: 6px; }
+.ins-chart { display: flex; align-items: flex-end; gap: 4px; height: 70px; }
+.ins-chart .bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.ins-chart .bar i { width: 100%; background: linear-gradient(var(--rose), var(--berry)); border-radius: 4px 4px 2px 2px; }
+.ins-chart .bar span { font-size: .62rem; color: var(--muted); }
+.muted.small { font-size: .75rem; margin: 0; }
 .profile-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 .profile-actions .btn { flex: 1; min-height: 38px; padding: 8px 12px; border-radius: 8px; font-size: .9rem; }
 
@@ -425,3 +453,4 @@ table.bids tr.top td { font-weight: 600; }
 .pp-check li.ok b { color: var(--leaf); }
 .pp-check li.bad b { color: var(--danger); }
 .pp-check small { color: var(--muted); }
+.insights .muted { color: var(--muted); }

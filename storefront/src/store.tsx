@@ -1,4 +1,5 @@
 import * as React from "react";
+import { track } from "@/lib/track";
 
 import { type Buyer, type Painting, type Shop, cartOn as cartOnFor, emptyBuyer, fetchStock, forgetBuyer, isAuction, loadSavedBuyer, makeMoney, mergeStock, saveBuyer, stockOf } from "@/lib/shop";
 
@@ -97,6 +98,23 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
   React.useEffect(() => {
     try { localStorage.setItem(CART_KEY, JSON.stringify(cart.filter((c) => c.qty > 0).map(({ id, qty }) => ({ id, qty })))); } catch { /* private mode */ }
   }, [cart]);
+
+  // Shop insights: one page view per visit (with what's in the cart), a quiet "still here" every 2 minutes while the
+  // tab is open, and the cart whenever it changes (2 s after the last change). See lib/track.ts.
+  const cartNow = React.useRef(cart);
+  cartNow.current = cart;
+  const cartKey = cart.filter((c) => c.qty > 0).map((c) => `${c.id}:${c.qty}`).join(",");
+  const firstCart = React.useRef(true);
+  React.useEffect(() => {
+    track(shop.artist, "view", cartNow.current.filter((c) => c.qty > 0));
+    const t = setInterval(() => { if (document.visibilityState === "visible") track(shop.artist, "ping"); }, 120000);
+    return () => clearInterval(t);
+  }, []);
+  React.useEffect(() => {
+    if (firstCart.current) { firstCart.current = false; return; }
+    const t = setTimeout(() => track(shop.artist, "cart", cartNow.current.filter((c) => c.qty > 0)), 2000);
+    return () => clearTimeout(t);
+  }, [cartKey]);
 
   const find = React.useCallback((id: string) => shop.paintings.find((p) => p.id === id), [shop.paintings]);
   const lines = React.useMemo(() => cart.map((c) => ({ ...c, p: find(c.id) })).filter((c): c is CartLine => Boolean(c.p)), [cart, find]);

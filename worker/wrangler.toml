@@ -47,10 +47,19 @@ id = "22491ec4ac3245b092aade48e7b0097c"
 name = "AUCTION"
 class_name = "Auction"
 
+# Shop insights for the Studio: page views, people online, active carts (anonymous counts only).
+[[durable_objects.bindings]]
+name = "STATS"
+class_name = "Stats"
+
 # Migrations run once, on the next deploy. Never edit or remove a migration that has been deployed; add a new one.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Auction"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Stats"]
 
 # Hourly: cancel orders still unpaid after 48 hours (PayPal.me stock goes back on sale; auction wins can then be
 # offered to the next bidder in the studio).
