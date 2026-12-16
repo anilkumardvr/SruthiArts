@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArtistDoodle } from "@/components/doodle";
 import { seasonMessage, useSeason } from "@/lib/season";
-import { HeaderTrim } from "@/components/seasonal";
+import { HeaderTrim, SeasonFX } from "@/components/seasonal";
 
 import { InstagramIcon } from "@/components/icons";
 import { DEFAULT_PAGES, igHandle, igUrl, mailto, reduceMotion, text } from "@/lib/shop";
@@ -127,7 +127,8 @@ export function Hero() {
           {ig && <Button asChild size="lg" variant="outline"><a href={igUrl(shop.artist)} target="_blank" rel="noopener"><InstagramIcon /> Follow on Instagram</a></Button>}
         </div>
       </div>
-      <div className="mx-auto w-full max-w-[520px]">
+      <div className="relative mx-auto w-full max-w-[520px]">
+        <SeasonFX season={season} />
         <ArtistDoodle season={season} />
       </div>
     </section>

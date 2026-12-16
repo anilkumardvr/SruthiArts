@@ -7,7 +7,6 @@ import { Gallery } from "@/components/gallery";
 import { DoodleParade } from "@/components/doodle";
 import { About, Contact, Hero, SiteFooter, SiteHeader, TabBar } from "@/components/sections";
 import { Viewer } from "@/components/viewer";
-import { SeasonFX } from "@/components/seasonal";
 import { useApplySeason } from "@/lib/season";
 import { WinnerPay } from "@/components/pay";
 import type { Shop } from "@/lib/shop";
@@ -44,7 +43,7 @@ function HashLinks() {
 }
 
 function Storefront() {
-  const season = useApplySeason();
+  useApplySeason();
   return (
     <div className="min-h-dvh px-4 pb-[calc(64px+env(safe-area-inset-bottom))] sm:px-8 sm:pb-0">
       <a href="#gallery" className="bg-primary text-primary-foreground sr-only z-50 rounded-full px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Skip to the shop</a>
@@ -59,7 +58,6 @@ function Storefront() {
       <DoodleParade />
       <SiteFooter />
       <TabBar />
-      <SeasonFX season={season} />
       <Viewer />
       <CartPanel />
       <WinnerPay />

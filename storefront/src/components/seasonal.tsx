@@ -145,11 +145,11 @@ export function SceneProps({ season }: { season: Season }) {
   return null;
 }
 
-// ---------- Falling snow / petals / leaves, rising bubbles: over the whole page ----------
+// ---------- A few falling snowflakes / petals / leaves or rising bubbles, only around the artist's scene ----------
 const PARTICLE = { christmas: "snow", winter: "snow", spring: "petal", summer: "bubble", autumn: "leaf" } as const;
 export function SeasonFX({ season }: { season: Season }) {
   const [n, setN] = React.useState(0);
-  React.useEffect(() => { setN(reduceMotion() ? 0 : innerWidth < 640 ? 14 : 24); }, []);
+  React.useEffect(() => { setN(reduceMotion() ? 0 : 9); }, []);
   if (season === "classic" || !n) return null;
   const kind = PARTICLE[season];
   const leafColors = ["#e07a3c", "#c0392b", "#f2b544", "#b8541f"];
@@ -158,7 +158,7 @@ export function SeasonFX({ season }: { season: Season }) {
     <div aria-hidden="true" className={`season-fx season-fx-${kind}`}>
       {Array.from({ length: n }, (_, i) => {
         const r = (k: number) => ((Math.sin((i + 1) * k) + 1) / 2); // steady pseudo-random per particle
-        const style = { left: `${r(12.9898) * 100}%`, "--size": `${8 + r(78.233) * (kind === "snow" ? 10 : 12)}px`, "--dur": `${(kind === "bubble" ? 10 : 9) + r(4.1) * 9}s`, "--delay": `${-r(7.7) * 18}s`, "--drift": `${(r(3.3) - 0.5) * 120}px` } as React.CSSProperties;
+        const style = { left: `${r(12.9898) * 100}%`, "--size": `${7 + r(78.233) * (kind === "snow" ? 6 : 8)}px`, "--dur": `${7 + r(4.1) * 5}s`, "--delay": `${-r(7.7) * 12}s`, "--drift": `${(r(3.3) - 0.5) * 50}px` } as React.CSSProperties;
         return (
           <span key={i} className="fx" style={style}>
             {kind === "snow" && <svg viewBox="-10 -10 20 20"><g stroke="#9fc3dd" strokeWidth="1.6" strokeLinecap="round">{[0, 60, 120].map((a) => <path key={a} d="M0 -8 L0 8 M-2.5 -6 L0 -3.5 L2.5 -6 M-2.5 6 L0 3.5 L2.5 6" transform={`rotate(${a})`} />)}</g></svg>}

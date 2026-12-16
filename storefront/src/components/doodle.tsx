@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Headwear, Scarf, SceneProps } from "@/components/seasonal";
+import { Headwear, Scarf, SceneProps, SeasonFX } from "@/components/seasonal";
 import { type Season, useSeason } from "@/lib/season";
 
 // A small hand-drawn scene for the top of the page: a little artist painting at her easel while her cat and dog
@@ -176,6 +176,7 @@ export function DoodleParade() {
   return (
     <div aria-hidden="true" className="parade-strip -mx-4 sm:-mx-8">
       <FairBackdrop />
+      <SeasonFX season={season} />
       <div className="fair-road" />
       <svg ref={ref} viewBox="0 0 300 86" className="parade" width="240" height="69">
         {/* shadows */}
