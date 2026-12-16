@@ -7,7 +7,7 @@
   "shipping": {
     "CA": 15,
     "US": 25,
-    "intl": 40,
+    "intl": 30,
     "pickup": false,
     "pickupNote": "Sruthi will message you to arrange a time and place."
   },
