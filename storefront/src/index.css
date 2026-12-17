@@ -469,13 +469,8 @@ html[data-season="christmas"] .fair-road, html[data-season="winter"] .fair-road 
 .header-lights { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 16px; pointer-events: none; overflow: hidden; }
 /* Pale header bar tinted by the season. */
 /* The garland lives inside the tinted bar, so nothing on the page shows through between the bulbs. */
-/* Top bar: pale light red, with a slim magenta ribbon along its bottom edge that flows smoothly. */
+/* Top bar: pale light red. */
 .site-header { position: sticky; background: rgba(253, 232, 234, .92); }
-.site-header::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none;
-  background: linear-gradient(90deg, #f7b6c8, #e0469b, #b0127a, #e0469b, #f7b6c8, #ffd1dc, #f7b6c8);
-  background-size: 200% 100%; animation: header-ribbon 8s linear infinite; opacity: .9; }
-@keyframes header-ribbon { from { background-position: 0% 0; } to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .site-header::after { animation: none; } }
 @keyframes trim-sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 .trim-sway { transform-box: fill-box; transform-origin: 50% 0%; animation: trim-sway 3s ease-in-out infinite; }
 @keyframes season-twinkle { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 3px currentColor); } 50% { opacity: 0.45; filter: none; } }
