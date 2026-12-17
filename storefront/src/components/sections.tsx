@@ -2,7 +2,6 @@ import * as React from "react";
 import { Copy, LayoutGrid, ShoppingCart, UserRound, Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { ArtistDoodle } from "@/components/doodle";
 import { MusicButton } from "@/components/music";
 import { GREETINGS, seasonMessage, useSeason } from "@/lib/season";
@@ -127,7 +126,6 @@ export function Hero() {
       </div>
       <div>
         {message && <p className="season-message mb-4">{message}</p>}
-        <Badge variant="secondary" className="mb-5 h-auto max-w-full px-3 py-1 text-[11px] leading-relaxed tracking-[0.16em] whitespace-normal uppercase">{text(hero.eyebrow, DEFAULT_PAGES.hero.eyebrow)}</Badge>
         <h1 id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
           <Rise words={title} start={0} /> <em className="text-primary italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
         </h1>
