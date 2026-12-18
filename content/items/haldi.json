@@ -1,0 +1,18 @@
+{
+  "title": "Haldi",
+  "category": "originals",
+  "image": "images/paintings/haldi-mxt9tkju0.jpg",
+  "images": [
+    "images/paintings/haldi-mxt9tkju0.jpg"
+  ],
+  "alt": "Haldi",
+  "description": "Haldi",
+  "price": 258,
+  "quantity": 1,
+  "status": "available",
+  "date": "2026-12-18T12:37:24",
+  "shipping": {
+    "CA": 555,
+    "US": 55
+  }
+}
