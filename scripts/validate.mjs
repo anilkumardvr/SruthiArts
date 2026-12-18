@@ -95,6 +95,13 @@ if (data) {
     else if (et.enabled === true && (a.currency || "CAD") !== "CAD") errors.push("content/settings.json: Interac e-Transfer needs the currency to be CAD");
   }
 
+  // Fonts picked in Studio → Settings → Fonts (unknown names just fall back to the defaults on the shop).
+  const HEADING_FONT_IDS = ["playfair", "cormorant", "lora", "libre-baskerville", "dm-serif", "fraunces", "marcellus", "montserrat"];
+  const LOGO_FONT_IDS = ["italiana", "cinzel", "marcellus", "cormorant", "playfair", "tenor-sans", "josefin", "forum"];
+  const fonts = (data.artist && data.artist.fonts) || {};
+  if (fonts.headings && !HEADING_FONT_IDS.includes(fonts.headings)) warnings.push(`content/settings.json: unknown headings font "${fonts.headings}" (the shop uses Playfair Display)`);
+  if (fonts.logo && !LOGO_FONT_IDS.includes(fonts.logo)) warnings.push(`content/settings.json: unknown logo font "${fonts.logo}" (the shop uses Italiana)`);
+
   const pg = data.pages || {};
   for (const key of ["hero.title", "about.heading", "buy.heading", "contact.heading"]) {
     const v = key.split(".").reduce((o, k) => (o == null ? o : o[k]), pg);

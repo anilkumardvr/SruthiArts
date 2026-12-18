@@ -1224,6 +1224,7 @@
         el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.checkoutTest), onchange: (e) => { d.checkoutTest = e.target.checked; dirty(); } }), el("span", { text: "Test mode: only show the cart at sruthiarts.com/?test" })),
         el("button", { class: "btn light", onclick: test }, "Test connection"), status),
       seasonCard(d, dirty),
+      fontsCard(d, dirty),
       musicCard(d, dirty),
       squareCard(d, dirty),
       taxCard(d, dirty),
@@ -1377,6 +1378,65 @@
     ["summer", "Summer", "Sunny orange, bubbles, sun hat and sunglasses, a beach ball.", ["#c2410c", "#ffedd5", "#f2b544"]],
     ["autumn", "Autumn", "Rust and gold, falling leaves, a cozy beanie, a pumpkin.", ["#9a3412", "#fbe3cf", "#e07a3c"]],
   ];
+  // Fonts for the shop's headings and logo. Keep in step with HEADING_FONTS / LOGO_FONTS in storefront/src/lib/fonts.ts.
+  const FONTS = {
+    headings: [
+      ["playfair", "Playfair Display", '"Playfair Display", Georgia, serif', "Playfair+Display:ital,wght@0,400;1,400", "Classic and elegant (current default)"],
+      ["cormorant", "Cormorant Garamond", '"Cormorant Garamond", Georgia, serif', "Cormorant+Garamond:ital,wght@0,500;1,500", "Refined, fine-art gallery feel"],
+      ["lora", "Lora", "Lora, Georgia, serif", "Lora:ital,wght@0,400;1,400", "Warm and easy to read"],
+      ["libre-baskerville", "Libre Baskerville", '"Libre Baskerville", Georgia, serif', "Libre+Baskerville:ital,wght@0,400;1,400", "Traditional, bookish"],
+      ["dm-serif", "DM Serif Display", '"DM Serif Display", Georgia, serif', "DM+Serif+Display:ital@0;1", "Bold and modern"],
+      ["fraunces", "Fraunces", "Fraunces, Georgia, serif", "Fraunces:ital,wght@0,400;1,400", "Soft and artistic"],
+      ["marcellus", "Marcellus", "Marcellus, Georgia, serif", "Marcellus", "Engraved, gallery signage"],
+      ["montserrat", "Montserrat", "Montserrat, sans-serif", "Montserrat:ital,wght@0,500;1,500", "Clean and contemporary"],
+    ],
+    logo: [
+      ["italiana", "Italiana", '"Italiana", Georgia, serif', "Italiana", "Light and elegant (current default)"],
+      ["cinzel", "Cinzel", "Cinzel, Georgia, serif", "Cinzel:wght@400;500", "Classical capitals"],
+      ["marcellus", "Marcellus", "Marcellus, Georgia, serif", "Marcellus", "Engraved, timeless"],
+      ["cormorant", "Cormorant Garamond", '"Cormorant Garamond", Georgia, serif', "Cormorant+Garamond:wght@500;600", "Refined serif"],
+      ["playfair", "Playfair Display", '"Playfair Display", Georgia, serif', "Playfair+Display:wght@400;500", "High-contrast serif"],
+      ["tenor-sans", "Tenor Sans", '"Tenor Sans", sans-serif', "Tenor+Sans", "Minimal and modern"],
+      ["josefin", "Josefin Sans", '"Josefin Sans", sans-serif', "Josefin+Sans:wght@300;400", "Geometric, fashion-style"],
+      ["forum", "Forum", "Forum, Georgia, serif", "Forum", "Roman, monumental"],
+    ],
+  };
+  let fontsLoaded = false;
+  function loadFontPreviews() {
+    if (fontsLoaded) return;
+    fontsLoaded = true;
+    const qs = [...new Set([...FONTS.headings, ...FONTS.logo].map((f) => f[3]))].map((q) => `family=${q}`).join("&");
+    document.head.append(el("link", { rel: "stylesheet", href: `https://fonts.googleapis.com/css2?${qs}&display=swap` }));
+  }
+  function fontsCard(d, dirty) {
+    loadFontPreviews();
+    const fo = () => (d.fonts = d.fonts && typeof d.fonts === "object" ? d.fonts : {});
+    const find = (kind) => FONTS[kind].find((f) => f[0] === (d.fonts && d.fonts[kind === "headings" ? "headings" : "logo"])) || FONTS[kind][0];
+    const hero = (S.pages && S.pages.hero) || {};
+    const pvLogo = el("p", { class: "font-pv-logo" }, "SRUTHI", el("span", { text: "·" }), "ARTS");
+    const pvTitle = el("p", { class: "font-pv-title" }, `${hero.title || "Small doors into"} `, el("em", { text: hero.titleAccent || "quieter worlds" }));
+    const pvSub = el("p", { class: "font-pv-sub", text: "About the artist" });
+    const paint = () => {
+      const h = find("headings"), l = find("logo");
+      pvTitle.style.fontFamily = h[2]; pvSub.style.fontFamily = h[2]; pvLogo.style.fontFamily = l[2];
+    };
+    const select = (kind, label, hint) => {
+      const key = kind === "headings" ? "headings" : "logo";
+      const cur = find(kind)[0];
+      return el("label", { class: "field" }, el("span", { text: label }),
+        el("select", { onchange: (e) => { fo()[key] = e.target.value; dirty(); paint(); } },
+          FONTS[kind].map(([id, name, stack, , sub]) => el("option", { value: id, selected: id === cur, style: `font-family:${stack}`, text: `${name} — ${sub}` }))),
+        el("small", { text: hint }));
+    };
+    const card = el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Fonts" }),
+      el("p", { class: "muted", style: "margin:0", text: "Choose the fonts for the shop's title, section headings and logo. The preview updates as you pick; save settings to put it on the shop." }),
+      select("headings", "Title and headings font", "Used for the big headline at the top and every section title."),
+      select("logo", "Logo font", "Used for SRUTHI · ARTS in the top bar."),
+      el("div", { class: "font-pv" }, pvLogo, pvTitle, pvSub),
+      el("button", { type: "button", class: "btn ghost", style: "width:fit-content", onclick: () => { d.fonts = {}; dirty(); renderView(); } }, "Back to the original fonts"));
+    paint();
+    return card;
+  }
   function seasonCard(d, dirty) {
     const ss = () => (d.season = d.season && typeof d.season === "object" ? d.season : { theme: "classic", message: "" });
     const now = (d.season && d.season.theme) || "classic";

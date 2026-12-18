@@ -33,6 +33,7 @@ export type Artist = {
   email?: string;
   paypal?: string;
   season?: { theme?: string; message?: string };
+  fonts?: { headings?: string; logo?: string };
   tax?: Tax;
   currency?: string;
   shipping?: Shipping;

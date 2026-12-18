@@ -8,6 +8,7 @@ import { DoodleParade } from "@/components/doodle";
 import { About, Contact, Hero, SiteFooter, SiteHeader, TabBar, Works } from "@/components/sections";
 import { Viewer } from "@/components/viewer";
 import { useApplySeason } from "@/lib/season";
+import { useApplyFonts } from "@/lib/fonts";
 import { WinnerPay } from "@/components/pay";
 import type { Shop } from "@/lib/shop";
 import { StoreProvider, useStore } from "@/store";
@@ -44,6 +45,7 @@ function HashLinks() {
 
 function Storefront() {
   useApplySeason();
+  useApplyFonts(useStore().shop.artist);
   return (
     <div className="min-h-dvh px-4 pb-[calc(64px+env(safe-area-inset-bottom))] sm:px-8 sm:pb-0">
       <a href="#gallery" className="bg-primary text-primary-foreground sr-only z-50 rounded-full px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Skip to the shop</a>
