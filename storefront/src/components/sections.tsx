@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Copy, LayoutGrid, ShoppingCart, UserRound, Check, Palette } from "lucide-react";
+import { LayoutGrid, ShoppingCart, UserRound, Palette } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ArtistDoodle } from "@/components/doodle";
@@ -9,7 +9,7 @@ import { GREETINGS, seasonMessage, useSeason } from "@/lib/season";
 import { InstagramIcon } from "@/components/icons";
 import { FadeImage } from "@/components/fade-image";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel";
-import { DEFAULT_PAGES, type Work, igHandle, igUrl, isAuction, isVideo, mailto, photosOf, reduceMotion, text, workMedia } from "@/lib/shop";
+import { DEFAULT_PAGES, type Work, igHandle, igUrl, isAuction, isVideo, photosOf, reduceMotion, text, workMedia } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 
@@ -284,21 +284,9 @@ export function Works() {
   );
 }
 
-function CopyEmail({ email }: { email: string }) {
-  const [copied, setCopied] = React.useState(false);
-  const codeRef = React.useRef<HTMLElement>(null);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(email); setCopied(true); }
-    catch { const r = document.createRange(); if (codeRef.current) { r.selectNodeContents(codeRef.current); getSelection()?.removeAllRanges(); getSelection()?.addRange(r); } }
-    setTimeout(() => setCopied(false), 2200);
-  };
-  return (
-    <div className="bg-card mx-auto mt-5 flex w-fit max-w-full items-center gap-2 rounded-full border py-1 pr-1 pl-4">
-      <code ref={codeRef} className="truncate text-sm">{email}</code>
-      <Button size="sm" variant="secondary" onClick={copy}>{copied ? <><Check /> Copied</> : <><Copy /> Copy</>}</Button>
-    </div>
-  );
-}
+// Opens a new message to the shop in Gmail (in a new tab; signed-in visitors land straight in compose).
+const gmailCompose = (to: string, subject: string) =>
+  `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}`;
 
 export function Contact() {
   const { shop } = useStore();
@@ -313,10 +301,9 @@ export function Contact() {
       {(ig || a.email) && (
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {ig && <Button asChild size="lg"><a href={igUrl(a)} target="_blank" rel="noopener"><InstagramIcon /> Message @{ig}</a></Button>}
-          {a.email && <Button asChild size="lg" variant="outline"><a href={mailto(a, "Painting enquiry")}>Email Sruthi</a></Button>}
+          {a.email && <Button asChild size="lg" variant="outline"><a href={gmailCompose(a.email, "Enquiry for SruthiArts")} target="_blank" rel="noopener">Contact Team SruthiArts</a></Button>}
         </div>
       )}
-      {a.email && <CopyEmail email={a.email} />}
       {!a.email && !ig && <p className="text-muted-foreground mt-4">Contact details are on their way. Check back soon.</p>}
     </section>
   );
