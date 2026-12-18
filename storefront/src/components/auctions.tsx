@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { FadeImage } from "@/components/fade-image";
 import {
-  type AuctionState, type Bidder, type Painting, ApiError, api, getJson, isAuction, loadBidder, postAuth, postJson, reduceMotion, saveBidder, spec, validCheckoutApi,
+  type AuctionState, type Bidder, type Painting, ApiError, DEFAULT_PAGES, api, getJson, isAuction, loadBidder, postAuth, postJson, reduceMotion, saveBidder, spec, text, validCheckoutApi,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -289,6 +289,33 @@ function BidDialog({ p, st, now, open, onOpenChange, onState }: { p?: Painting; 
 }
 
 // ---------- Section ----------
+// How bidding works, under the auction cards. These describe the auction rules (set in the checkout server), so they live here rather than in the Studio.
+const BID_STEPS = [
+  { title: "Confirm your email", text: "Tap Place bid and confirm your email with a 6-digit code. You only need to do this once every 30 days on each device." },
+  { title: "Place your bid", text: "Bid at least the minimum shown. Bids update live, and we’ll email you if someone outbids you so you can bid again." },
+  { title: "The final minutes", text: "A bid in the last 2 minutes adds 2 more, so everyone gets a fair chance to respond. Some pieces have a reserve price they must reach to sell." },
+  { title: "Win and pay", text: "When the timer ends, the highest bidder gets an email with a link to pay within 48 hours. Delivery is added when you pay." },
+];
+function HowBidding() {
+  return (
+    <div className="bg-card/70 mt-8 rounded-[1.6rem] border p-6 sm:p-8">
+      <h3 className="font-display text-xl">How bidding works</h3>
+      <ol className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {BID_STEPS.map((st, k) => (
+          <li key={k} className="flex gap-3">
+            <span aria-hidden="true" className="bg-primary text-primary-foreground grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold">{k + 1}</span>
+            <div>
+              <p className="font-medium">{st.title}</p>
+              <p className="text-muted-foreground mt-1 text-sm leading-relaxed">{st.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="text-muted-foreground mt-5 text-xs">Bids are binding and can’t be withdrawn once placed.</p>
+    </div>
+  );
+}
+
 export function Auctions() {
   const { shop, money } = useStore();
   const a = shop.artist;
@@ -348,6 +375,7 @@ export function Auctions() {
         <div>
           <h2 id="auctions-title" className="flex items-center gap-3 text-[2.2rem] leading-none"><span className="shimmer-text">Auctions</span> <Gavel className="text-primary gavel-tap size-7" strokeWidth={1.5} /></h2>
           <p className="text-muted-foreground mt-2 text-sm">One-of-a-kind pieces, sold to the highest bidder. Bids update live.</p>
+          <p className="text-muted-foreground mt-3 max-w-[62ch] leading-relaxed">{text(shop.pages?.auctions?.intro, DEFAULT_PAGES.auctions.intro)}</p>
         </div>
       </div>
       <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -393,6 +421,7 @@ export function Auctions() {
           );
         })}
       </ul>
+      <HowBidding />
       <BidDialog p={cur?.p} st={cur?.st} now={now} open={Boolean(cur)} onOpenChange={(o) => !o && setOpenId(null)} onState={setOne} />
     </section>
   );
