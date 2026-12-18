@@ -54,9 +54,11 @@ export type Pages = {
   footer?: { text?: string };
 };
 
-// One card in "Sruthi's works": a kind of piece she makes. "category" links it to that shop filter;
-// with no photo set, the card borrows one from the newest shop item in that category.
-export type Work = { title?: string; text?: string; photo?: string; category?: string };
+// One card in "Sruthi's works": a kind of piece she makes. "media" is its photos and videos, in order;
+// "category" links it to that shop filter. With no media, the card borrows photos from the shop in that category.
+export type Work = { title?: string; text?: string; media?: string[]; photo?: string; category?: string };
+export const isVideo = (src: string) => /\.(mp4|webm|mov|m4v)$/i.test(src.split("?")[0]);
+export const workMedia = (w: Work) => [...(Array.isArray(w.media) ? w.media : []), ...(w.photo ? [w.photo] : [])].filter((x): x is string => typeof x === "string" && Boolean(x.trim()));
 
 export type Shop = { artist: Artist; pages: Pages | null; paintings: Painting[] };
 

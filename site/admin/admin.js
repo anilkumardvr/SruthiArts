@@ -512,6 +512,77 @@
     return { blob, url: URL.createObjectURL(blob), ext: blob.type === "image/webp" ? "webp" : "jpg" };
   }
 
+  // ---------- Crop (About photo) ----------
+  // Opens the photo in a square frame with a round guide (the About photo shows as a circle on the shop).
+  // Drag to move, pinch / scroll / slider to zoom. Resolves with the cropped square photo, or null if cancelled.
+  async function cropPhoto(file, { title = "Adjust photo", size = 900 } = {}) {
+    if (!file || !(PHOTO_TYPES.includes(file.type) || (!file.type && PHOTO_EXT.test(file.name || "")))) throw new Error("Choose a photo (JPG, PNG, HEIC or WebP).");
+    if (file.size > MAX_PHOTO_MB * 1024 * 1024) throw new Error(`That photo is over ${MAX_PHOTO_MB} MB. Please choose a smaller one.`);
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("This photo format isn't supported by your browser. Try a JPG.")); i.src = URL.createObjectURL(file); }); }
+    const iw = bmp.width, ih = bmp.height;
+    return new Promise((resolve) => {
+      let result = null;
+      const canvas = el("canvas", { class: "crop-canvas" });
+      const ctx = canvas.getContext("2d");
+      const stage = el("div", { class: "crop-stage" }, canvas, el("div", { class: "crop-ring", "aria-hidden": "true" }));
+      let S0 = 1, z = 1, cx = iw / 2, cy = ih / 2, px = 300; // cover scale, zoom, centre of the view in photo pixels, frame size
+      const scale = () => S0 * z;
+      const clamp = () => {
+        const half = px / 2 / scale();
+        cx = Math.min(Math.max(cx, half), iw - half); cy = Math.min(Math.max(cy, half), ih - half);
+      };
+      const draw = () => {
+        const dpr = window.devicePixelRatio || 1;
+        px = stage.clientWidth || 300;
+        if (canvas.width !== Math.round(px * dpr)) { canvas.width = canvas.height = Math.round(px * dpr); }
+        S0 = px / Math.min(iw, ih);
+        clamp();
+        const k = scale() * dpr;
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingQuality = "high";
+        ctx.setTransform(k, 0, 0, k, canvas.width / 2 - cx * k, canvas.height / 2 - cy * k);
+        ctx.drawImage(bmp, 0, 0);
+      };
+      const zoomInput = el("input", { type: "range", min: 1, max: 4, step: 0.01, value: 1, "aria-label": "Zoom", oninput: (e) => { z = Number(e.target.value); draw(); } });
+      const setZoom = (nz) => { z = Math.min(4, Math.max(1, nz)); zoomInput.value = z; draw(); };
+      // Drag with one finger / the mouse; pinch with two fingers.
+      const pts = new Map(); let pinch = null;
+      stage.addEventListener("pointerdown", (e) => { stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z }; } });
+      stage.addEventListener("pointermove", (e) => {
+        const p = pts.get(e.pointerId); if (!p) return;
+        const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+        if (pts.size >= 2 && pinch) { const [a, b] = [...pts.values()]; setZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); return; }
+        cx -= dx / scale(); cy -= dy / scale(); draw();
+      });
+      const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+      stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
+      stage.addEventListener("wheel", (e) => { e.preventDefault(); setZoom(z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
+      // Keep the sheet's swipe-down-to-close from firing while moving the photo.
+      ["touchstart", "touchmove", "touchend"].forEach((t) => stage.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));
+      const done = el("button", { class: "txt", onclick: async () => {
+        done.disabled = true;
+        const out = document.createElement("canvas"); out.width = out.height = size;
+        const o = out.getContext("2d"); o.imageSmoothingQuality = "high";
+        const side = px / scale();
+        o.drawImage(bmp, cx - side / 2, cy - side / 2, side, side, 0, 0, size, size);
+        let blob = await new Promise((r) => out.toBlob(r, "image/webp", 0.88));
+        if (!blob || blob.type !== "image/webp") blob = await new Promise((r) => out.toBlob(r, "image/jpeg", 0.88));
+        result = { blob, url: URL.createObjectURL(blob), ext: blob.type === "image/webp" ? "webp" : "jpg" };
+        sh.close();
+      } }, "Done");
+      const sh = sheet(el("div", {},
+        head(title, el("button", { class: "txt", style: "color:var(--ink);justify-self:start", onclick: () => sh.close() }, "Cancel"), done),
+        el("div", { class: "crop-body" }, stage,
+          el("label", { class: "crop-zoom" }, el("span", { text: "−" }), zoomInput, el("span", { text: "+" })),
+          el("p", { class: "muted", text: "Drag to move the photo. Pinch or use the slider to zoom. Everything inside the circle shows on the site." }))),
+        { onClose: () => { removeEventListener("resize", draw); resolve(result); } });
+      requestAnimationFrame(draw);
+      addEventListener("resize", draw);
+    });
+  }
+
   // ---------- Composer (new post / edit post) ----------
   function openComposer(existing) {
     const editing = Boolean(existing);
@@ -1022,7 +1093,10 @@
       draft.about.photo ? el("img", { src: imgUrl(draft.about.photo), alt: "" }) : el("div", { class: "ph" }),
       el("label", { class: "btn light" }, draft.about.photo ? "Change photo" : "Add a photo", el("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif,image/avif", hidden: true, onchange: async (e) => {
         try {
-          const ph = await processImage(e.target.files[0]);
+          const picked = e.target.files[0];
+          e.target.value = ""; // so picking the same photo again reopens the cropper
+          const ph = await cropPhoto(picked, { title: "Adjust your photo" });
+          if (!ph) return; // cancelled
           toast("Uploading photo…");
           const file = `about-${Date.now().toString(36)}.${ph.ext}`;
           await putFile(`site/images/paintings/${file}`, await blobToB64(ph.blob), "Admin: upload about photo");
@@ -1031,6 +1105,54 @@
       } })),
       draft.about.photo ? el("button", { class: "btn ghost", onclick: () => { draft.about.photo = ""; dirty(); renderView(); } }, "Remove") : null);
     const IMG_TYPES = "image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif,image/avif";
+    // Photos and videos of one works card. Photos are resized like post photos; videos upload as they are.
+    const VIDEO_EXT = /\.(mp4|webm|mov|m4v)$/i;
+    const MAX_VIDEO_MB = 40;
+    const isVid = (p) => VIDEO_EXT.test(String(p).split("?")[0]);
+    const mediaField = (w) => {
+      if (!Array.isArray(w.media)) w.media = w.photo ? [w.photo] : [];
+      delete w.photo;
+      const m = w.media;
+      const status = el("small", { class: "muted" });
+      const thumb = (p, k) => el("div", { class: "media-thumb" },
+        isVid(p) ? el("video", { src: `${imgUrl(p)}#t=0.1`, muted: true, playsinline: true, preload: "metadata" }) : el("img", { src: imgUrl(p), alt: "" }),
+        isVid(p) ? el("span", { class: "media-tag", text: "Video" }) : null,
+        el("div", { class: "media-btns" },
+          el("button", { type: "button", "aria-label": "Move earlier", disabled: k === 0, onclick: () => { [m[k - 1], m[k]] = [m[k], m[k - 1]]; dirty(); renderView(); } }, "‹"),
+          el("button", { type: "button", "aria-label": "Remove", onclick: () => { m.splice(k, 1); dirty(); renderView(); } }, "×"),
+          el("button", { type: "button", "aria-label": "Move later", disabled: k === m.length - 1, onclick: () => { [m[k + 1], m[k]] = [m[k], m[k + 1]]; dirty(); renderView(); } }, "›")));
+      const pick = el("input", { type: "file", multiple: true, hidden: true, accept: `${IMG_TYPES},video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm,.m4v`, onchange: async (e) => {
+        const files = [...(e.target.files || [])];
+        e.target.value = "";
+        let done = 0;
+        for (const f of files) {
+          const video = (f.type || "").startsWith("video/") || VIDEO_EXT.test(f.name || "");
+          status.textContent = `Uploading ${done + 1} of ${files.length}…`;
+          try {
+            const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+            let file;
+            if (video) {
+              if (f.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error(`“${f.name}” is over ${MAX_VIDEO_MB} MB. Trim it or pick a shorter clip.`);
+              const ext = ((f.name.match(VIDEO_EXT) || [])[1] || (f.type === "video/webm" ? "webm" : f.type === "video/quicktime" ? "mov" : "mp4")).toLowerCase();
+              file = `videos/works-${stamp}.${ext}`; // videos live in site/videos/; images/ holds photos only
+              await putFile(`site/${file}`, await blobToB64(f), "Admin: upload works video");
+            } else {
+              const ph = await processImage(f);
+              file = `images/paintings/works-${stamp}.${ph.ext}`;
+              await putFile(`site/${file}`, await blobToB64(ph.blob), "Admin: upload works photo");
+            }
+            m.push(file); done++; dirty();
+          } catch (err) { toast(err.message || String(err), "err"); }
+        }
+        status.textContent = "";
+        if (done) { toast(`${done} added. Tap Save changes to put ${done > 1 ? "them" : "it"} on the shop.`); renderView(); }
+      } });
+      return el("div", { class: "field" }, el("span", { text: "Photos and videos" }),
+        m.length ? el("div", { class: "media-strip" }, m.map(thumb)) : null,
+        el("label", { class: "btn light", style: "width:fit-content" }, m.length ? "+ Add more" : "+ Add photos or videos", pick),
+        status,
+        el("small", { text: `Pick several at once. The first one shows first on the card; visitors swipe for the rest. Videos up to ${MAX_VIDEO_MB} MB (short clips work best). With none added, the card uses photos from the shop in its category.` }));
+    };
     const workCard = (w, i) => {
       const list = draft.works.items;
       const move = (d) => { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; dirty(); renderView(); };
@@ -1041,19 +1163,8 @@
         inp(w, "title", "Title", { ph: "e.g. Snakes & ladders boards" }),
         inp(w, "text", "Short description", { area: true }),
         el("label", { class: "field" }, el("span", { text: "Shop category" }), catSelect, el("small", { text: "Adds a “See them in the shop” button when that category has pieces." })),
-        el("div", { class: "photo-field" },
-          w.photo ? el("img", { src: imgUrl(w.photo), alt: "", style: "border-radius:14px" }) : el("div", { class: "ph", style: "border-radius:14px" }),
-          el("label", { class: "btn light" }, w.photo ? "Change photo" : "Add a photo", el("input", { type: "file", accept: IMG_TYPES, hidden: true, onchange: async (e) => {
-            try {
-              const ph = await processImage(e.target.files[0]);
-              toast("Uploading photo…");
-              const file = `works-${Date.now().toString(36)}.${ph.ext}`;
-              await putFile(`site/images/paintings/${file}`, await blobToB64(ph.blob), "Admin: upload works photo");
-              w.photo = `images/paintings/${file}`; dirty(); renderView();
-            } catch (err) { toast(err.message, "err"); }
-          } })),
-          w.photo ? el("button", { class: "btn ghost", onclick: () => { w.photo = ""; dirty(); renderView(); } }, "Remove") : null),
-        el("small", { class: "muted", text: "No photo? The card uses a photo from the shop in its category." }),
+        mediaField(w),
+
         el("div", { class: "work-actions" },
           el("button", { class: "btn ghost", disabled: i === 0, onclick: () => move(-1) }, "↑ Up"),
           el("button", { class: "btn ghost", disabled: i === list.length - 1, onclick: () => move(1) }, "↓ Down"),
@@ -1067,7 +1178,7 @@
         inp(draft.works, "heading", "Heading", { ph: "Sruthi’s works" }), inp(draft.works, "intro", "Intro", { area: true }),
         el("small", { class: "muted", text: "Shown after About the artist. Delete every card to hide the section." }),
         ...draft.works.items.map(workCard),
-        el("button", { class: "btn light", onclick: () => { draft.works.items.push({ title: "", text: "", category: "", photo: "" }); dirty(); renderView(); } }, "+ Add a card")),
+        el("button", { class: "btn light", onclick: () => { draft.works.items.push({ title: "", text: "", category: "", media: [] }); dirty(); renderView(); } }, "+ Add a card")),
       el("section", { class: "card", style: "--i:3" }, el("h2", { text: "Contact section" }), inp(draft.contact, "heading", "Heading"), inp(draft.contact, "text", "Text", { area: true })),
       el("section", { class: "card", style: "--i:4" }, el("h2", { text: "Footer" }), inp(draft.footer, "text", "Footer text")),
       saveBar);

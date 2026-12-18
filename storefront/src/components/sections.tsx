@@ -8,7 +8,8 @@ import { GREETINGS, seasonMessage, useSeason } from "@/lib/season";
 
 import { InstagramIcon } from "@/components/icons";
 import { FadeImage } from "@/components/fade-image";
-import { DEFAULT_PAGES, type Work, igHandle, igUrl, isAuction, mailto, photosOf, reduceMotion, text } from "@/lib/shop";
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel";
+import { DEFAULT_PAGES, type Work, igHandle, igUrl, isAuction, isVideo, mailto, photosOf, reduceMotion, text, workMedia } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 
@@ -193,6 +194,53 @@ function showInShop(category: string) {
   document.getElementById("gallery")?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" });
 }
 
+// Photos and videos of one works card: swipe or use the arrows; a video pauses when you move off it.
+function WorkMedia({ media, title }: { media: string[]; title: string }) {
+  const [api, setApi] = React.useState<CarouselApi>();
+  const [at, setAt] = React.useState(0);
+  const box = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!api) return;
+    const on = () => {
+      setAt(api.selectedScrollSnap());
+      box.current?.querySelectorAll("video").forEach((v) => v.pause());
+    };
+    api.on("select", on);
+    return () => { api.off("select", on); };
+  }, [api]);
+  if (!media.length) {
+    return <div className="text-primary/60 grid size-full place-items-center" aria-hidden="true"><Palette className="size-14" strokeWidth={1.2} /></div>;
+  }
+  const multi = media.length > 1;
+  const label = (k: number) => (multi ? `${title} (${k + 1} of ${media.length})` : title);
+  return (
+    <div ref={box} className="relative size-full">
+      <Carousel setApi={setApi} opts={{ loop: false }} aria-label={`${title} photos and videos`} className="size-full [&>div]:size-full">
+        <CarouselContent className="ml-0 h-full">
+          {media.map((src, k) => (
+            <CarouselItem key={`${src}-${k}`} className="h-full pl-0">
+              {isVideo(src)
+                ? <video src={`${src}#t=0.1`} controls muted playsInline loop preload="metadata" aria-label={label(k)} className="size-full bg-black object-contain" />
+                : <FadeImage src={src} alt={label(k)} loading="lazy" draggable={false} className="size-full object-cover" />}
+            </CarouselItem>
+          ))}
+        </CarouselContent>
+        {multi && (
+          <>
+            <CarouselPrevious className="bg-card/90 top-1/2 left-2 size-8 -translate-y-1/2 shadow-md disabled:opacity-0" />
+            <CarouselNext className="bg-card/90 top-1/2 right-2 size-8 -translate-y-1/2 shadow-md disabled:opacity-0" />
+          </>
+        )}
+      </Carousel>
+      {multi && (
+        <span className="bg-card/90 text-foreground pointer-events-none absolute top-2.5 right-2.5 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums shadow-sm" aria-hidden="true">
+          {at + 1} / {media.length}
+        </span>
+      )}
+    </div>
+  );
+}
+
 // "Sruthi's works": the kinds of pieces she makes (ludo boards, snakes & ladders, clocks…), edited in Studio → Page.
 export function Works() {
   const { shop } = useStore();
@@ -213,14 +261,14 @@ export function Works() {
       <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((w, i) => {
           const pieces = inCategory(w.category);
-          const photo = (w.photo || "").trim() || photosOf(pieces.find((p) => photosOf(p).length))[0];
+          // Her own photos and videos first; with none, a photo from each shop piece in that category.
+          const own = workMedia(w);
+          const media = own.length ? own : pieces.map((p) => photosOf(p)[0]).filter(Boolean).slice(0, 6);
           const ask = ig ? igUrl(a) : a.email ? mailto(a, `Custom ${w.title}`) : "";
           return (
             <li key={i} className="bg-card/70 flex flex-col overflow-hidden rounded-[1.6rem] border shadow-sm">
               <div className="bg-secondary/70 aspect-[4/3] overflow-hidden">
-                {photo
-                  ? <FadeImage src={photo} alt={w.title} loading="lazy" className="size-full object-cover" />
-                  : <div className="text-primary/60 grid size-full place-items-center" aria-hidden="true"><Palette className="size-14" strokeWidth={1.2} /></div>}
+                <WorkMedia media={media} title={w.title || ""} />
               </div>
               <div className="flex flex-1 flex-col gap-2 p-5 sm:p-6">
                 <h3 className="text-[1.35rem] leading-snug">{w.title}</h3>

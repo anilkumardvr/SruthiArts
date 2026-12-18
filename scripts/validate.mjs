@@ -102,8 +102,8 @@ if (data) {
   }
   if (pg.about && pg.about.photo && !existsSync(join(SITE, pg.about.photo))) errors.push(`content/pages.json: about photo not found at site/${pg.about.photo}`);
 
-  const workPhotos = ((pg.works && Array.isArray(pg.works.items)) ? pg.works.items : []).map((w) => w && w.photo).filter(Boolean);
-  for (const ph of workPhotos) if (!existsSync(join(SITE, ph))) errors.push(`content/pages.json: works photo not found at site/${ph}`);
+  const workPhotos = ((pg.works && Array.isArray(pg.works.items)) ? pg.works.items : []).flatMap((w) => (w && Array.isArray(w.media) ? w.media : w && w.photo ? [w.photo] : [])).filter(Boolean);
+  for (const ph of workPhotos) if (!existsSync(join(SITE, ph))) errors.push(`content/pages.json: works photo or video not found at site/${ph}`);
 
   // Unused images are harmless but usually a mistake
   const used = new Set([...(data.paintings || []).flatMap((p) => p.images || [p.image]), pg.about && pg.about.photo, ...workPhotos].filter(Boolean));
@@ -131,6 +131,10 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html"))) {
   const blocked = /(^|\/)(\.env.*|.*\.env$|\.git(\/|$)|.*\.(db|sqlite3?|sql|pem|key|p12|pfx|bak|log)$|appsettings.*\.json$|\.dev\.vars$|id_rsa.*|.*secret.*)/i;
   for (const f of files) if (blocked.test(f)) errors.push(`site/${f}: this kind of file must never be published (secrets, databases, backups or keys)`);
   // Photos must be real images. An SVG can contain scripts, which would run on the shop's own address.
+  // Videos for Sruthi's works cards (uploaded in Studio → Page) live in videos/.
+  for (const f of files.filter((f) => f.startsWith("videos/"))) {
+    if (!/\.(mp4|webm|mov|m4v)$/i.test(f)) errors.push(`site/${f}: only video files (MP4, WebM, MOV) belong in videos/`);
+  }
   for (const f of files.filter((f) => f.startsWith("images/"))) {
     if (!/\.(jpe?g|png|webp|gif|avif|svg)$/i.test(f)) errors.push(`site/${f}: only photo files belong in images/`);
     if (/\.svg$/i.test(f)) {
