@@ -521,3 +521,11 @@ html[data-season="autumn"] { --room-wall: #f9e6d3; --room-dot: #efcfae; --room-r
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Header wordmark entrance (same as the Studio logo): SRUTHI then ARTS spread out of a soft blur, then the pink dot pops in. */
+.wm-spread { display: inline-block; animation: wm-spread 1s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.wm-spread.wm-late { animation-delay: 0.28s; }
+.wm-pop { display: inline-block; animation: wm-pop 0.7s 0.6s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
+@keyframes wm-spread { from { opacity: 0; letter-spacing: 0.05em; filter: blur(3px); } }
+@keyframes wm-pop { from { transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) { .wm-spread, .wm-pop { animation: none; } }

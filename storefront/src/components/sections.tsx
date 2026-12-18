@@ -52,7 +52,7 @@ export function SiteHeader() {
     <header className="site-header sticky top-0 z-40 -mx-4 px-4 backdrop-blur-md sm:-mx-8 sm:px-8">
       <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-4">
         <a href="#top" aria-label="Sruthi Arts, back to top" className="font-wordmark wordmark-strong text-foreground text-xl tracking-[0.28em] no-underline sm:text-2xl">
-          <span aria-hidden="true">SRUTHI<span className="wordmark-dot text-rose mx-1.5">·</span>ARTS</span>
+          <span aria-hidden="true"><span className="wm-spread">SRUTHI</span><span className="wordmark-dot wm-pop text-rose mx-1.5">·</span><span className="wm-spread wm-late">ARTS</span></span>
         </a>
         <nav aria-label="Main" className="flex items-center gap-1 text-sm sm:gap-2">
           <div className="hidden items-center gap-1 sm:flex">
