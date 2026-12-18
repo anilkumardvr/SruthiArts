@@ -244,11 +244,10 @@
     let oauth = false;
     if (api) { try { oauth = (await (await fetch(`${api}/`)).json()).login; } catch { oauth = false; } }
     const err = el("p", { class: "err", text: message });
-    const input = el("input", { type: "password", id: "token", placeholder: "Paste your GitHub token", autocomplete: "off", required: true });
+    const input = el("input", { type: "password", id: "token", placeholder: "Access token", autocomplete: "off", required: true });
     const form = el("form", { onsubmit: async (e) => { e.preventDefault(); err.textContent = ""; await signIn(input.value.trim(), err); } },
-      el("label", { class: "sr", for: "token", text: "GitHub token" }), input,
-      el("button", { class: "btn block", type: "submit" }, "Log in"),
-      el("p", { class: "help" }, "Create one at GitHub → Settings → Developer settings → Fine-grained tokens, with access to ", el("b", { text: "SruthiArts" }), " and ", el("b", { text: "Contents: Read and write" }), "."));
+      el("label", { class: "sr", for: "token", text: "Access token" }), input,
+      el("button", { class: "btn block", type: "submit" }, "Log in"));
     app.replaceChildren(el("main", { class: "login" }, el("div", { class: "login-card" },
       logo("h1"),
       el("p", { text: "Your studio. Post new pieces, update stock and see orders." }),
@@ -256,7 +255,7 @@
       oauth ? el("div", { class: "or", text: "or" }) : null,
       oauth ? el("details", {}, el("summary", { text: "Use an access token" }), form) : form,
       err,
-      el("p", { class: "help" }, el("a", { href: "../", text: "← Back to the shop" }), " · ", el("a", { href: "classic/", text: "Classic editor" })))));
+      el("p", { class: "help" }, el("a", { href: "../", text: "← Back to the shop" })))));
   }
   function oauthLogin(api, err) {
     const origin = new URL(api).origin;
