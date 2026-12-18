@@ -14,5 +14,10 @@
   "shipping": {
     "CA": 555,
     "US": 55
+  },
+  "auction": {
+    "start": 258,
+    "increment": 5,
+    "endsAt": "2026-12-25T17:37:00.000Z"
   }
 }
