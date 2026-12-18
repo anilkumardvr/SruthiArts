@@ -248,8 +248,6 @@ export function Works() {
   const items = (Array.isArray(works.items) ? works.items : []).filter((w): w is Work => Boolean(w && (w.title || "").trim()));
   const ref = useReveal<HTMLElement>();
   if (!items.length) return null;
-  const a = shop.artist;
-  const ig = igHandle(a);
   const forSale = shop.paintings.filter((p) => !isAuction(p));
   const inCategory = (c?: string) => (c ? forSale.filter((p) => p.category === c) : []);
   return (
@@ -264,7 +262,6 @@ export function Works() {
           // Her own photos and videos first; with none, a photo from each shop piece in that category.
           const own = workMedia(w);
           const media = own.length ? own : pieces.map((p) => photosOf(p)[0]).filter(Boolean).slice(0, 6);
-          const ask = ig ? igUrl(a) : a.email ? mailto(a, `Custom ${w.title}`) : "";
           return (
             <li key={i} className="bg-card/70 flex flex-col overflow-hidden rounded-[1.6rem] border shadow-sm">
               <div className="bg-secondary/70 aspect-[4/3] overflow-hidden">
@@ -273,14 +270,11 @@ export function Works() {
               <div className="flex flex-1 flex-col gap-2 p-5 sm:p-6">
                 <h3 className="text-[1.35rem] leading-snug">{w.title}</h3>
                 {w.text && <p className="text-muted-foreground flex-1 leading-relaxed">{w.text}</p>}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {pieces.length > 0 && <Button size="sm" onClick={() => showInShop(w.category!)}>See them in the shop</Button>}
-                  {ask && (
-                    <Button asChild size="sm" variant="outline">
-                      <a href={ask} target={ig ? "_blank" : undefined} rel="noopener">{ig && <InstagramIcon />}Ask for a custom one</a>
-                    </Button>
-                  )}
-                </div>
+                {pieces.length > 0 && (
+                  <div className="mt-3">
+                    <Button size="sm" onClick={() => showInShop(w.category!)}>See them in the shop</Button>
+                  </div>
+                )}
               </div>
             </li>
           );

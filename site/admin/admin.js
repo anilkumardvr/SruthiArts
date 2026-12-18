@@ -1157,7 +1157,7 @@
       const list = draft.works.items;
       const move = (d) => { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; dirty(); renderView(); };
       const catSelect = el("select", { onchange: (e) => { w.category = e.target.value; dirty(); } },
-        el("option", { value: "", text: "No shop link (only “Ask for a custom one”)" }),
+        el("option", { value: "", text: "No shop link" }),
         ...cats().map((c) => el("option", { value: c.id, text: c.label, selected: w.category === c.id })));
       return el("div", { class: "work-edit" },
         inp(w, "title", "Title", { ph: "e.g. Snakes & ladders boards" }),
