@@ -48,10 +48,15 @@ export type Artist = {
 export type Pages = {
   hero?: { eyebrow?: string; title?: string; titleAccent?: string; intro?: string };
   about?: { heading?: string; text?: string; photo?: string; photoAlt?: string };
+  works?: { heading?: string; intro?: string; items?: Work[] };
   buy?: { heading?: string; steps?: { title?: string; text?: string }[] };
   contact?: { heading?: string; text?: string };
   footer?: { text?: string };
 };
+
+// One card in "Sruthi's works": a kind of piece she makes. "category" links it to that shop filter;
+// with no photo set, the card borrows one from the newest shop item in that category.
+export type Work = { title?: string; text?: string; photo?: string; category?: string };
 
 export type Shop = { artist: Artist; pages: Pages | null; paintings: Painting[] };
 
@@ -80,6 +85,10 @@ export const DEFAULT_PAGES = {
   about: {
     heading: "About the artist",
     text: "Hi, I’m Sruthi. I paint aesthetic, fairy-tale inspired pieces in my free time. My full-time work is software engineering, but painting is my calm space.\n\nI share and sell selected works here. If one of them speaks to you, I’d love for it to find a home with you.",
+  },
+  works: {
+    heading: "Sruthi’s works",
+    intro: "Beyond paintings, Sruthi hand-paints everyday games and keepsakes, each one made by hand and never repeated exactly.",
   },
   buy: {
     heading: "How to buy",

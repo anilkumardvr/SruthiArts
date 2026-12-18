@@ -474,3 +474,8 @@ table.bids tr.top td { font-weight: 600; }
 .music-opt span { display: grid; gap: 2px; }
 .music-opt small { color: var(--muted, #7a6a72); }
 .music-opt .link { white-space: nowrap; font-size: .9rem; }
+
+/* Sruthi's works cards in Page */
+.work-edit { display: grid; gap: 10px; padding: 14px; margin: 6px 0; border: 1px solid var(--line, #f0d9e1); border-radius: 16px; }
+.work-edit select { width: 100%; }
+.work-actions { display: flex; gap: 6px; flex-wrap: wrap; }

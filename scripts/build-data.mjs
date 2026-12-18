@@ -49,6 +49,7 @@ function validClientId(v) { return /^[A-Za-z0-9_-]{40,}$/.test(String(v)); }
 
 const pages = read("content/pages.json");
 if (pages.about) pages.about.photo = relPath(pages.about.photo);
+if (pages.works && Array.isArray(pages.works.items)) pages.works.items.forEach((w) => { if (w) w.photo = relPath(w.photo); });
 
 // Settings: tidy values typed in the studio so a slip can't break the Buy button.
 const artist = read("content/settings.json");

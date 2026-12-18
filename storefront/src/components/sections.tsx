@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Copy, LayoutGrid, ShoppingCart, UserRound, Check } from "lucide-react";
+import { Copy, LayoutGrid, ShoppingCart, UserRound, Check, Palette } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ArtistDoodle } from "@/components/doodle";
@@ -7,7 +7,8 @@ import { MusicButton } from "@/components/music";
 import { GREETINGS, seasonMessage, useSeason } from "@/lib/season";
 
 import { InstagramIcon } from "@/components/icons";
-import { DEFAULT_PAGES, igHandle, igUrl, mailto, reduceMotion, text } from "@/lib/shop";
+import { FadeImage } from "@/components/fade-image";
+import { DEFAULT_PAGES, type Work, igHandle, igUrl, isAuction, mailto, photosOf, reduceMotion, text } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 
@@ -56,6 +57,7 @@ export function SiteHeader() {
           <div className="hidden items-center gap-1 sm:flex">
             <Button asChild variant="ghost" size="sm"><a href="#gallery">Shop</a></Button>
             <Button asChild variant="ghost" size="sm"><a href="#about">About</a></Button>
+            {(shop.pages?.works?.items || []).some((w) => w && (w.title || "").trim()) && <Button asChild variant="ghost" size="sm"><a href="#works">Works</a></Button>}
           </div>
           {ig && (
             <Button asChild variant="ghost" size="sm" className="text-primary hidden sm:inline-flex">
@@ -180,6 +182,62 @@ export function About() {
       <div className="text-muted-foreground max-w-[60ch] space-y-4 text-[1.05rem] leading-relaxed">
         {paras.map((p, i) => <p key={i}>{p}</p>)}
       </div>
+    </section>
+  );
+}
+
+// The shop listens for this to switch its category filter (see Gallery).
+export const SHOP_FILTER_EVENT = "sruthiarts:filter";
+function showInShop(category: string) {
+  dispatchEvent(new CustomEvent(SHOP_FILTER_EVENT, { detail: category }));
+  document.getElementById("gallery")?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" });
+}
+
+// "Sruthi's works": the kinds of pieces she makes (ludo boards, snakes & ladders, clocks…), edited in Studio → Page.
+export function Works() {
+  const { shop } = useStore();
+  const works = shop.pages?.works || {};
+  const items = (Array.isArray(works.items) ? works.items : []).filter((w): w is Work => Boolean(w && (w.title || "").trim()));
+  const ref = useReveal<HTMLElement>();
+  if (!items.length) return null;
+  const a = shop.artist;
+  const ig = igHandle(a);
+  const forSale = shop.paintings.filter((p) => !isAuction(p));
+  const inCategory = (c?: string) => (c ? forSale.filter((p) => p.category === c) : []);
+  return (
+    <section ref={ref} id="works" aria-labelledby="works-title" className="reveal mx-auto my-10 max-w-[1180px] scroll-mt-16">
+      <div className="mb-7 max-w-[60ch]">
+        <SectionTitle id="works-title">{text(works.heading, DEFAULT_PAGES.works.heading)}</SectionTitle>
+        <p className="text-muted-foreground mt-3 text-[1.05rem] leading-relaxed">{text(works.intro, DEFAULT_PAGES.works.intro)}</p>
+      </div>
+      <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((w, i) => {
+          const pieces = inCategory(w.category);
+          const photo = (w.photo || "").trim() || photosOf(pieces.find((p) => photosOf(p).length))[0];
+          const ask = ig ? igUrl(a) : a.email ? mailto(a, `Custom ${w.title}`) : "";
+          return (
+            <li key={i} className="bg-card/70 flex flex-col overflow-hidden rounded-[1.6rem] border shadow-sm">
+              <div className="bg-secondary/70 aspect-[4/3] overflow-hidden">
+                {photo
+                  ? <FadeImage src={photo} alt={w.title} loading="lazy" className="size-full object-cover" />
+                  : <div className="text-primary/60 grid size-full place-items-center" aria-hidden="true"><Palette className="size-14" strokeWidth={1.2} /></div>}
+              </div>
+              <div className="flex flex-1 flex-col gap-2 p-5 sm:p-6">
+                <h3 className="text-[1.35rem] leading-snug">{w.title}</h3>
+                {w.text && <p className="text-muted-foreground flex-1 leading-relaxed">{w.text}</p>}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {pieces.length > 0 && <Button size="sm" onClick={() => showInShop(w.category!)}>See them in the shop</Button>}
+                  {ask && (
+                    <Button asChild size="sm" variant="outline">
+                      <a href={ask} target={ig ? "_blank" : undefined} rel="noopener">{ig && <InstagramIcon />}Ask for a custom one</a>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

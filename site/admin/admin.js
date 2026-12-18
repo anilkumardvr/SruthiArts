@@ -1011,7 +1011,8 @@
   // ---------- Page text ----------
   function pageView() {
     const draft = S.pageDraft || (S.pageDraft = JSON.parse(JSON.stringify(S.pages || {})));
-    ["hero", "about", "buy", "contact", "footer"].forEach((k) => (draft[k] = draft[k] || {}));
+    ["hero", "about", "works", "buy", "contact", "footer"].forEach((k) => (draft[k] = draft[k] || {}));
+    draft.works.items = Array.isArray(draft.works.items) ? draft.works.items : [];
     draft.buy.steps = draft.buy.steps || [];
     const saveBar = el("div", { class: "savebar", hidden: !S.dirty }, el("button", { class: "btn light", style: "min-width:auto;margin-right:8px", onclick: () => { S.pageDraft = null; S.dirty = false; renderView(); } }, "Discard"), el("button", { class: "btn", onclick: () => savePages() }, "Save changes"));
     const dirty = () => { S.dirty = true; saveBar.hidden = false; };
@@ -1030,10 +1031,44 @@
         } catch (err) { toast(err.message, "err"); }
       } })),
       draft.about.photo ? el("button", { class: "btn ghost", onclick: () => { draft.about.photo = ""; dirty(); renderView(); } }, "Remove") : null);
+    const IMG_TYPES = "image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif,image/avif";
+    const workCard = (w, i) => {
+      const list = draft.works.items;
+      const move = (d) => { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; dirty(); renderView(); };
+      const catSelect = el("select", { onchange: (e) => { w.category = e.target.value; dirty(); } },
+        el("option", { value: "", text: "No shop link (only “Ask for a custom one”)" }),
+        ...cats().map((c) => el("option", { value: c.id, text: c.label, selected: w.category === c.id })));
+      return el("div", { class: "work-edit" },
+        inp(w, "title", "Title", { ph: "e.g. Snakes & ladders boards" }),
+        inp(w, "text", "Short description", { area: true }),
+        el("label", { class: "field" }, el("span", { text: "Shop category" }), catSelect, el("small", { text: "Adds a “See them in the shop” button when that category has pieces." })),
+        el("div", { class: "photo-field" },
+          w.photo ? el("img", { src: imgUrl(w.photo), alt: "", style: "border-radius:14px" }) : el("div", { class: "ph", style: "border-radius:14px" }),
+          el("label", { class: "btn light" }, w.photo ? "Change photo" : "Add a photo", el("input", { type: "file", accept: IMG_TYPES, hidden: true, onchange: async (e) => {
+            try {
+              const ph = await processImage(e.target.files[0]);
+              toast("Uploading photo…");
+              const file = `works-${Date.now().toString(36)}.${ph.ext}`;
+              await putFile(`site/images/paintings/${file}`, await blobToB64(ph.blob), "Admin: upload works photo");
+              w.photo = `images/paintings/${file}`; dirty(); renderView();
+            } catch (err) { toast(err.message, "err"); }
+          } })),
+          w.photo ? el("button", { class: "btn ghost", onclick: () => { w.photo = ""; dirty(); renderView(); } }, "Remove") : null),
+        el("small", { class: "muted", text: "No photo? The card uses a photo from the shop in its category." }),
+        el("div", { class: "work-actions" },
+          el("button", { class: "btn ghost", disabled: i === 0, onclick: () => move(-1) }, "↑ Up"),
+          el("button", { class: "btn ghost", disabled: i === list.length - 1, onclick: () => move(1) }, "↓ Down"),
+          el("button", { class: "btn ghost", onclick: () => { if (confirm(`Remove “${w.title || "this card"}”?`)) { list.splice(i, 1); dirty(); renderView(); } } }, "Delete")));
+    };
     return el("div", { class: "forms" },
       el("section", { class: "card", style: "--i:0" }, el("h2", { text: "Top of the page" }),
         inp(draft.hero, "title", "Headline"), inp(draft.hero, "titleAccent", "Headline — pink italic part"), inp(draft.hero, "intro", "Intro", { area: true })),
       el("section", { class: "card", style: "--i:1" }, el("h2", { text: "About the artist" }), inp(draft.about, "heading", "Heading"), inp(draft.about, "text", "Text", { area: true, hint: "Leave an empty line between paragraphs." }), aboutPhoto),
+      el("section", { class: "card", style: "--i:2" }, el("h2", { text: "Sruthi’s works" }),
+        inp(draft.works, "heading", "Heading", { ph: "Sruthi’s works" }), inp(draft.works, "intro", "Intro", { area: true }),
+        el("small", { class: "muted", text: "Shown after About the artist. Delete every card to hide the section." }),
+        ...draft.works.items.map(workCard),
+        el("button", { class: "btn light", onclick: () => { draft.works.items.push({ title: "", text: "", category: "", photo: "" }); dirty(); renderView(); } }, "+ Add a card")),
       el("section", { class: "card", style: "--i:3" }, el("h2", { text: "Contact section" }), inp(draft.contact, "heading", "Heading"), inp(draft.contact, "text", "Text", { area: true })),
       el("section", { class: "card", style: "--i:4" }, el("h2", { text: "Footer" }), inp(draft.footer, "text", "Footer text")),
       saveBar);

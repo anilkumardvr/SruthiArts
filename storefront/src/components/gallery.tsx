@@ -17,6 +17,12 @@ export function Gallery() {
   // "All" plus every category that has something in it; an empty category's button is hidden.
   const categories = [{ id: "all", label: "All" }, ...categoriesOf(shop.artist).filter((c) => count(c.id) > 0)];
   React.useEffect(() => { if (filter !== "all" && !count(filter)) setFilter("all"); }); // its last piece was removed
+  // "See them in the shop" in Sruthi's works picks a category.
+  React.useEffect(() => {
+    const pick = (e: Event) => { const c = (e as CustomEvent<string>).detail; if (typeof c === "string") setFilter(c); };
+    addEventListener("sruthiarts:filter", pick);
+    return () => removeEventListener("sruthiarts:filter", pick);
+  }, []);
   const list = shop.paintings.map((p, idx) => ({ p, idx })).filter(({ p }) => !isAuction(p) && (filter === "all" || p.category === filter));
   const ig = igHandle(shop.artist);
 

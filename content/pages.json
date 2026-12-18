@@ -11,6 +11,30 @@
     "photo": "images/paintings/about-mxt893g0.jpg",
     "photoAlt": ""
   },
+  "works": {
+    "heading": "Sruthi’s works",
+    "intro": "Beyond paintings, Sruthi hand-paints everyday games and keepsakes, each one made by hand and never repeated exactly.",
+    "items": [
+      {
+        "title": "Ludo boards",
+        "text": "Hand-painted ludo boards with their own themes and colours, made to be played with and kept for years.",
+        "category": "ludo-boards",
+        "photo": ""
+      },
+      {
+        "title": "Snakes & ladders boards",
+        "text": "Snakes and ladders reimagined as little painted worlds, a family game that doubles as wall art.",
+        "category": "",
+        "photo": ""
+      },
+      {
+        "title": "Clocks",
+        "text": "Wall clocks painted one at a time, so no two homes tell time the same way.",
+        "category": "clocks",
+        "photo": ""
+      }
+    ]
+  },
   "buy": {
     "heading": "How to buy",
     "steps": [

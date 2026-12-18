@@ -102,8 +102,11 @@ if (data) {
   }
   if (pg.about && pg.about.photo && !existsSync(join(SITE, pg.about.photo))) errors.push(`content/pages.json: about photo not found at site/${pg.about.photo}`);
 
+  const workPhotos = ((pg.works && Array.isArray(pg.works.items)) ? pg.works.items : []).map((w) => w && w.photo).filter(Boolean);
+  for (const ph of workPhotos) if (!existsSync(join(SITE, ph))) errors.push(`content/pages.json: works photo not found at site/${ph}`);
+
   // Unused images are harmless but usually a mistake
-  const used = new Set([...(data.paintings || []).flatMap((p) => p.images || [p.image]), pg.about && pg.about.photo].filter(Boolean));
+  const used = new Set([...(data.paintings || []).flatMap((p) => p.images || [p.image]), pg.about && pg.about.photo, ...workPhotos].filter(Boolean));
   for (const f of readdirSync(join(SITE, "images/paintings"))) {
     if (!used.has(`images/paintings/${f}`)) warnings.push(`images/paintings/${f} is not used on the page`);
   }
