@@ -288,6 +288,26 @@ export function Works() {
 const gmailCompose = (to: string, subject: string) =>
   `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}`;
 
+// On phones, open a new message in the Gmail app instead of the browser.
+// Android: an intent that targets the Gmail app, falling back to Gmail in the browser if it isn't installed.
+// iPhone/iPad: Gmail's app link; if nothing opens within a moment (Gmail not installed), the phone's mail app opens instead.
+// Computers keep the link's normal behaviour (Gmail in a new tab).
+function openGmailApp(e: React.MouseEvent<HTMLAnchorElement>, to: string, subject: string) {
+  const ua = navigator.userAgent;
+  const android = /Android/i.test(ua);
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  if (!android && !ios) return;
+  e.preventDefault();
+  const su = encodeURIComponent(subject);
+  if (android) {
+    location.href = `intent:${to}?subject=${su}#Intent;scheme=mailto;package=com.google.android.gm;S.browser_fallback_url=${encodeURIComponent(gmailCompose(to, subject))};end`;
+    return;
+  }
+  const opened = () => document.visibilityState === "hidden";
+  location.href = `googlegmail:///co?to=${encodeURIComponent(to)}&subject=${su}`;
+  setTimeout(() => { if (!opened()) location.href = `mailto:${to}?subject=${su}`; }, 1500);
+}
+
 export function Contact() {
   const { shop } = useStore();
   const a = shop.artist;
@@ -301,7 +321,7 @@ export function Contact() {
       {(ig || a.email) && (
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {ig && <Button asChild size="lg"><a href={igUrl(a)} target="_blank" rel="noopener"><InstagramIcon /> Message @{ig}</a></Button>}
-          {a.email && <Button asChild size="lg" variant="outline"><a href={gmailCompose(a.email, "Enquiry for SruthiArts")} target="_blank" rel="noopener">Contact Team SruthiArts</a></Button>}
+          {a.email && <Button asChild size="lg" variant="outline"><a href={gmailCompose(a.email, "Enquiry for SruthiArts")} target="_blank" rel="noopener" onClick={(e) => openGmailApp(e, a.email!, "Enquiry for SruthiArts")}>Contact Team SruthiArts</a></Button>}
         </div>
       )}
       {!a.email && !ig && <p className="text-muted-foreground mt-4">Contact details are on their way. Check back soon.</p>}
