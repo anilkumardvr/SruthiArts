@@ -12,7 +12,7 @@ export const DISPLAY_CURRENCIES: { id: DisplayCurrency; label: string }[] = [
 const BY_COUNTRY: Record<string, DisplayCurrency> = { IN: "INR", US: "USD", CA: "CAD" };
 const PICK_KEY = "sruthiarts.currency"; // the visitor's own choice, if they switched
 const LOCALE_KEY = "sruthiarts.locale"; // { at, country, rates } for this browser session
-const LOCALE_TTL = 3600 * 1000; // re-check the rate at least hourly
+const LOCALE_TTL = 15 * 60 * 1000; // re-check the rate every 15 minutes
 
 type Locale = { country: string; rates: Record<DisplayCurrency, number> | null };
 const read = <T,>(store: Storage, key: string): T | null => { try { return JSON.parse(store.getItem(key) || "null"); } catch { return null; } };

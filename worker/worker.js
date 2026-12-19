@@ -299,7 +299,7 @@ async function fxRates(env) {
 async function localeResponse(env, request) {
   const country = request.cf && typeof request.cf.country === "string" ? request.cf.country.slice(0, 2).toUpperCase() : "";
   const fx = await fxRates(env);
-  return json({ country, rates: fx ? fx.rates : null, date: fx ? fx.date : "" }, 200, { "cache-control": "private, max-age=3600" });
+  return json({ country, rates: fx ? fx.rates : null, date: fx ? fx.date : "" }, 200, { "cache-control": "private, max-age=600" });
 }
 
 // ---------- PayPal ----------
