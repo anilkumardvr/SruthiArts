@@ -118,7 +118,7 @@ export function Hero() {
       <div className="mx-auto max-w-[46rem]">
         {message && <p className="season-message mb-4">{message}</p>}
         <h1 id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
-          <Rise words={title} start={0} /> <em className="text-primary italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
+          <Rise words={title} start={0} /> <em className="text-primary not-italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
         </h1>
         <p className="text-muted-foreground mx-auto mt-5 max-w-[34rem] text-lg leading-relaxed">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
