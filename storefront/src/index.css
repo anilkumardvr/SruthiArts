@@ -538,3 +538,8 @@ html[data-season="autumn"] { --room-wall: #f9e6d3; --room-dot: #efcfae; --room-r
 
 /* The fine outline only suits Italiana's single thin weight; other logo fonts are drawn as they are. */
 html[data-logo-font]:not([data-logo-font="italiana"]) .wordmark-strong { -webkit-text-stroke: 0; }
+
+/* Auction cards sit two to a row on phones: a smaller corner ribbon to match. */
+@media (max-width: 639px) {
+  .auction-ribbon { top: 16px; right: -50px; width: 150px; padding: 2px 0; font-size: 7.5px; letter-spacing: 0.14em; }
+}

@@ -381,12 +381,12 @@ export function Auctions() {
           <h2 id="auctions-title" className="flex items-center gap-3 text-[2.2rem] leading-none"><span className="shimmer-text">Auctions</span> <Gavel className="text-primary gavel-tap size-7" strokeWidth={1.5} /></h2>
         </div>
       </div>
-      <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
         {shown.map(({ p, st }, i) => {
           const left = Date.parse(st.endsAt) - now;
           const live = st.status === "live";
           return (
-            <li key={p.id} className={cn("bg-card flex flex-col overflow-hidden rounded-3xl border shadow-sm", live ? "auction-live tilt" : "card-in")} style={{ "--i": i } as React.CSSProperties} data-auction={p.id} {...(live ? tiltHandlers() : {})}>
+            <li key={p.id} className={cn("bg-card flex min-w-0 flex-col overflow-hidden rounded-2xl border shadow-sm sm:rounded-3xl", live ? "auction-live tilt" : "card-in")} style={{ "--i": i } as React.CSSProperties} data-auction={p.id} {...(live ? tiltHandlers() : {})}>
               {live && <span aria-hidden="true" className="tilt-glare" />}
               <button type="button" className="group relative block overflow-hidden text-left" onClick={() => setOpenId(p.id)} aria-label={`${p.title}: ${live ? "place a bid" : "see the result"}`}>
                 {live
@@ -401,25 +401,25 @@ export function Auctions() {
                 </>}
                 <span className="absolute top-3 left-3"><StatusBadge st={st} now={now} /></span>
               </button>
-              <div className={cn("flex flex-1 flex-col gap-3 p-5", live && "auction-aurora")}>
+              <div className={cn("flex flex-1 flex-col gap-2 p-3 sm:gap-3 sm:p-5", live && "auction-aurora")}>
                 <div>
-                  <h3 className="font-display text-xl leading-snug">{live ? <WaveTitle text={p.title} /> : p.title}</h3>
-                  <p className="text-muted-foreground text-[13px]">{spec(p)}</p>
+                  <h3 className="font-display truncate text-base leading-snug sm:text-xl">{live ? <WaveTitle text={p.title} /> : p.title}</h3>
+                  <p className="text-muted-foreground truncate text-[11px] sm:text-[13px]">{spec(p)}</p>
                 </div>
-                <div className="flex items-end justify-between gap-3">
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between sm:gap-3">
                   <div>
                     <p className="text-muted-foreground text-xs">{!live ? (st.status === "won" ? "Sold for" : "Highest bid") : st.high == null ? "Starting bid" : "Current bid"}</p>
-                    <p className="font-display text-primary text-2xl" data-testid="current-bid">{st.status === "ended" && st.high == null ? "—" : live ? <LivePrice value={st.high ?? st.start} text={money(st.high ?? st.start)} money={money} /> : money(st.high ?? st.start)}</p>
+                    <p className="font-display text-primary text-xl sm:text-2xl" data-testid="current-bid">{st.status === "ended" && st.high == null ? "—" : live ? <LivePrice value={st.high ?? st.start} text={money(st.high ?? st.start)} money={money} /> : money(st.high ?? st.start)}</p>
                     {approx(st.high ?? st.start) && <p className="text-muted-foreground text-xs">{approx(st.high ?? st.start)} · bids in CAD</p>}
                     <p className="text-muted-foreground text-xs">{live && st.count >= 3 && <span className="text-primary mr-1 font-medium"><span className="flicker" aria-hidden="true">🔥</span> Hot · </span>}{st.count} bid{st.count === 1 ? "" : "s"}{st.leader && live ? ` · ${st.leader}` : ""}</p>
                   </div>
-                  <div className="text-right">
-                    <p className="text-muted-foreground flex items-center justify-end gap-1 text-xs"><Clock className={cn("size-3", live && "clock-tick")} />{live ? "Ends in" : st.status === "won" ? "Sold at auction" : "Ended"}</p>
+                  <div className="sm:text-right">
+                    <p className="text-muted-foreground flex items-center gap-1 text-xs sm:justify-end"><Clock className={cn("size-3", live && "clock-tick")} />{live ? "Ends in" : st.status === "won" ? "Sold at auction" : "Ended"}</p>
                     <p className={cn("font-medium tabular-nums", live && left < 3600000 && "text-destructive", live && left < 600000 && "urgent")} data-testid="countdown">{live ? <span key={countdown(left)} className={cn(left < 86400000 && "tick-slide")}>{countdown(left)}</span> : new Date(st.endsAt).toLocaleDateString()}</p>
                   </div>
                 </div>
                 {live && left < 86400000 && left > 0 && <div className="time-bar" role="presentation"><span style={{ width: `${Math.max(2, (left / 86400000) * 100)}%` }} /></div>}
-                <div className={cn("mt-auto", live && "radar rounded-full")}><Button className={cn("w-full", live && "btn-shine")} variant={live ? "default" : "outline"} onClick={(e) => { if (live && !reduceMotion()) { confetti(e); setTimeout(() => setOpenId(p.id), 380); } else setOpenId(p.id); }}>{live ? <><Gavel /> Place bid</> : "See bids"}</Button></div>
+                <div className={cn("mt-auto", live && "radar rounded-full")}><Button className={cn("h-9 w-full px-2 text-[13px] sm:h-10 sm:text-sm", live && "btn-shine")} variant={live ? "default" : "outline"} onClick={(e) => { if (live && !reduceMotion()) { confetti(e); setTimeout(() => setOpenId(p.id), 380); } else setOpenId(p.id); }}>{live ? <><Gavel /> Place bid</> : "See bids"}</Button></div>
               </div>
             </li>
           );
