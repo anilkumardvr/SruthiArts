@@ -50,7 +50,6 @@ export type Pages = {
   hero?: { eyebrow?: string; title?: string; titleAccent?: string; intro?: string };
   about?: { heading?: string; text?: string; photo?: string; photoAlt?: string };
   works?: { heading?: string; intro?: string; items?: Work[] };
-  auctions?: { intro?: string };
   buy?: { heading?: string; steps?: { title?: string; text?: string }[] };
   contact?: { heading?: string; text?: string };
   footer?: { text?: string };
@@ -94,9 +93,7 @@ export const DEFAULT_PAGES = {
     heading: "Sruthi’s works",
     intro: "Beyond paintings, Sruthi hand-paints everyday games and keepsakes, each one made by hand and never repeated exactly.",
   },
-  auctions: {
-    intro: "When Sruthi finishes a piece that is truly one of a kind, she doesn't set a fixed price. Instead, she opens it here for a timed auction, so the people who love it most decide its value. When the timer runs out, the piece goes to the highest bidder.",
-  },
+
   buy: {
     heading: "How to buy",
     steps: [

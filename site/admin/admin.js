@@ -1081,7 +1081,7 @@
   // ---------- Page text ----------
   function pageView() {
     const draft = S.pageDraft || (S.pageDraft = JSON.parse(JSON.stringify(S.pages || {})));
-    ["hero", "auctions", "about", "works", "buy", "contact", "footer"].forEach((k) => (draft[k] = draft[k] || {}));
+    ["hero", "about", "works", "buy", "contact", "footer"].forEach((k) => (draft[k] = draft[k] || {}));
     draft.works.items = Array.isArray(draft.works.items) ? draft.works.items : [];
     draft.buy.steps = draft.buy.steps || [];
     const saveBar = el("div", { class: "savebar", hidden: !S.dirty }, el("button", { class: "btn light", style: "min-width:auto;margin-right:8px", onclick: () => { S.pageDraft = null; S.dirty = false; renderView(); } }, "Discard"), el("button", { class: "btn", onclick: () => savePages() }, "Save changes"));
@@ -1173,8 +1173,6 @@
     return el("div", { class: "forms" },
       el("section", { class: "card", style: "--i:0" }, el("h2", { text: "Top of the page" }),
         inp(draft.hero, "title", "Headline"), inp(draft.hero, "titleAccent", "Headline — pink italic part"), inp(draft.hero, "intro", "Intro", { area: true })),
-      el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Auctions" }),
-        inp(draft.auctions, "intro", "Intro", { area: true, hint: "Shown under the Auctions heading while an auction is live. The “How bidding works” steps are added automatically." })),
       el("section", { class: "card", style: "--i:1" }, el("h2", { text: "About the artist" }), inp(draft.about, "heading", "Heading"), inp(draft.about, "text", "Text", { area: true, hint: "Leave an empty line between paragraphs." }), aboutPhoto),
       el("section", { class: "card", style: "--i:2" }, el("h2", { text: "Sruthi’s works" }),
         inp(draft.works, "heading", "Heading", { ph: "Sruthi’s works" }), inp(draft.works, "intro", "Intro", { area: true }),

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { FadeImage } from "@/components/fade-image";
 import {
-  type AuctionState, type Bidder, type Painting, ApiError, DEFAULT_PAGES, api, getJson, isAuction, loadBidder, postAuth, postJson, reduceMotion, saveBidder, spec, text, validCheckoutApi,
+  type AuctionState, type Bidder, type Painting, ApiError, api, getJson, isAuction, loadBidder, postAuth, postJson, reduceMotion, saveBidder, spec, validCheckoutApi,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -379,8 +379,6 @@ export function Auctions() {
       <div className="mb-6 flex items-end justify-between gap-4">
         <div className="w-full">
           <h2 id="auctions-title" className="flex items-center gap-3 text-[2.2rem] leading-none"><span className="shimmer-text">Auctions</span> <Gavel className="text-primary gavel-tap size-7" strokeWidth={1.5} /></h2>
-          <p className="text-muted-foreground mt-2 text-sm">One-of-a-kind pieces, sold to the highest bidder. Bids update live.</p>
-          <p className="text-muted-foreground mt-3 leading-relaxed md:text-[1.05rem]">{text(shop.pages?.auctions?.intro, DEFAULT_PAGES.auctions.intro)}</p>
         </div>
       </div>
       <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

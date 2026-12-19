@@ -136,7 +136,7 @@ export function Hero() {
   const { box: fitBox, title: fitTitle } = useFitOneLine(`${title} ${accent}`);
 
   return (
-    <section aria-labelledby="hero-title" className="relative mx-auto max-w-[1180px] pt-10 pb-14 text-center sm:pt-16 md:pb-20">
+    <section aria-labelledby="hero-title" className="relative mx-auto max-w-[1180px] pt-10 pb-6 text-center sm:pt-16 md:pb-8">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         {[[12, 18], [78, 8], [88, 62], [40, 82], [6, 70], [60, 30], [30, 45]].map(([l, t], i) => (
           <i key={i} className="sparkle" style={{ left: `${l}%`, top: `${t}%`, animationDelay: `${i * 0.45}s` }} />
