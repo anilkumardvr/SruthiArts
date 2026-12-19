@@ -192,6 +192,6 @@ export function WinnerPay() {
     ) : <PayBody number={target.number} token={target.token} info={info} onDone={(m) => { setDone(m); petals(); }} />;
   const T = isPhone ? DrawerTitle : DialogTitle, D = isPhone ? DrawerDescription : DialogDescription;
   const inner = <div className="p-5 sm:p-7"><T className="font-display mb-1 text-2xl font-normal">Pay for your auction win</T><D className="text-muted-foreground mb-5 text-sm">Choose delivery or pickup, then pay securely with PayPal.</D>{content}</div>;
-  if (isPhone) return <Drawer open onOpenChange={(o) => !o && close()}><DrawerContent className="max-h-[94dvh]"><div className="min-h-0 overflow-y-auto overscroll-contain">{inner}</div></DrawerContent></Drawer>;
+  if (isPhone) return <Drawer repositionInputs={false} open onOpenChange={(o) => !o && close()}><DrawerContent className="max-h-[94dvh]"><div className="min-h-0 overflow-y-auto overscroll-contain">{inner}</div></DrawerContent></Drawer>;
   return <Dialog open onOpenChange={(o) => !o && close()}><DialogContent className="max-h-[92dvh] overflow-y-auto p-0 sm:max-w-lg">{inner}</DialogContent></Dialog>;
 }

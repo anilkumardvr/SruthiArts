@@ -244,6 +244,13 @@ function BidPanel({ p, st, now, onState }: { p: Painting; st: AuctionState; now:
   );
 }
 
+// iPhone: once the keyboard is up, bring the focused field (bid amount, name, email, code) to the middle of what's left.
+function keepFieldInView(e: React.FocusEvent) {
+  const t = e.target as HTMLElement;
+  if (!(t instanceof HTMLInputElement)) return;
+  setTimeout(() => t.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+}
+
 function BidDialog({ p, st, now, open, onOpenChange, onState }: { p?: Painting; st?: AuctionState; now: number; open: boolean; onOpenChange: (o: boolean) => void; onState: (s: AuctionState) => void }) {
   const { money, approx } = useStore();
   const isPhone = useIsPhone();
@@ -285,7 +292,7 @@ function BidDialog({ p, st, now, open, onOpenChange, onState }: { p?: Painting; 
       </div>
     </div>
   );
-  if (isPhone) return <Drawer open={open} onOpenChange={onOpenChange}><DrawerContent className="max-h-[94dvh]"><div className="min-h-0 overflow-y-auto overscroll-contain">{body}</div></DrawerContent></Drawer>;
+  if (isPhone) return <Drawer repositionInputs={false} open={open} onOpenChange={onOpenChange}><DrawerContent className="max-h-[94dvh]"><div className="min-h-0 overflow-y-auto overscroll-contain" onFocusCapture={keepFieldInView}>{body}</div></DrawerContent></Drawer>;
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-[880px]">{body}</DialogContent></Dialog>;
 }
 
