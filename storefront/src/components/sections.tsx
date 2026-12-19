@@ -38,19 +38,22 @@ export function SiteHeader() {
   const ig = igHandle(shop.artist);
   return (
     <header className="site-header sticky top-0 z-40 -mx-4 px-4 backdrop-blur-md sm:-mx-8 sm:px-8">
-      <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-4">
-        <a href="#top" aria-label="Sruthi Arts, back to top" className="font-wordmark wordmark-strong text-foreground text-xl tracking-[0.28em] no-underline sm:text-2xl">
+      <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-2 sm:gap-4">
+        <a href="#top" aria-label="Sruthi Arts, back to top" className="font-wordmark wordmark-strong text-foreground shrink-0 text-[0.9rem] tracking-[0.12em] no-underline min-[360px]:text-[1.05rem] min-[360px]:tracking-[0.2em] min-[400px]:text-lg sm:text-2xl sm:tracking-[0.28em]">
           <span aria-hidden="true"><span className="wm-spread">SRUTHI</span><span className="wordmark-dot wm-pop text-rose mx-1.5">·</span><span className="wm-spread wm-late">ARTS</span></span>
         </a>
         <nav aria-label="Main" className="flex items-center gap-1 text-sm sm:gap-2">
-          <div className="hidden items-center gap-1 sm:flex">
-            <Button asChild variant="ghost" size="sm"><a href="#gallery">Shop</a></Button>
+          <div className="hidden items-center gap-1 lg:flex">
             <Button asChild variant="ghost" size="sm"><a href="#about">About</a></Button>
             {(shop.pages?.works?.items || []).some((w) => w && (w.title || "").trim()) && <Button asChild variant="ghost" size="sm"><a href="#works">Works</a></Button>}
           </div>
+          {/* Browse the shop + Follow on Instagram (moved up from the top section). Shorter labels on small screens. */}
+          <Button asChild size="sm" className="h-8 rounded-full px-3 text-xs sm:h-9 sm:px-4 sm:text-sm">
+            <a href="#gallery"><span className="sm:hidden">Shop</span><span className="hidden sm:inline">Browse the shop</span></a>
+          </Button>
           {ig && (
-            <Button asChild variant="ghost" size="sm" className="text-primary hidden sm:inline-flex">
-              <a href={igUrl(shop.artist)} target="_blank" rel="noopener" aria-label={`Instagram @${ig}`}><InstagramIcon /><span className="hidden md:inline">@{ig}</span></a>
+            <Button asChild size="sm" variant="outline" className="size-8 rounded-full p-0 sm:h-9 sm:w-auto sm:px-4">
+              <a href={igUrl(shop.artist)} target="_blank" rel="noopener" aria-label={`Follow @${ig} on Instagram`}><InstagramIcon /><span className="hidden sm:inline">Follow on Instagram</span></a>
             </Button>
           )}
           <MusicButton />
@@ -129,7 +132,6 @@ export function Hero() {
   const hero = { ...DEFAULT_PAGES.hero, ...shop.pages?.hero };
   const title = text(hero.title, DEFAULT_PAGES.hero.title);
   const accent = text(hero.titleAccent, DEFAULT_PAGES.hero.titleAccent);
-  const ig = igHandle(shop.artist);
   const season = useSeason();
   const message = seasonMessage(shop.artist, season);
   const { box: fitBox, title: fitTitle } = useFitOneLine(`${title} ${accent}`);
@@ -147,10 +149,6 @@ export function Hero() {
           <Rise words={title} start={0} /> <em className="text-primary not-italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
         </h1>
         <p className="text-muted-foreground mx-auto mt-4 max-w-none text-justify text-[1.05rem] leading-relaxed [text-align-last:center] sm:text-lg md:text-center md:[text-align-last:auto] md:text-xl lg:text-[1.3rem]">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Button asChild size="lg"><a href="#gallery">Browse the shop</a></Button>
-          {ig && <Button asChild size="lg" variant="outline"><a href={igUrl(shop.artist)} target="_blank" rel="noopener"><InstagramIcon /> Follow on Instagram</a></Button>}
-        </div>
       </div>
     </section>
   );
