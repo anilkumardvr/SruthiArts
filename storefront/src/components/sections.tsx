@@ -99,6 +99,32 @@ function Rise({ words, start }: { words: string; start: number }) {
   return <>{list.map((w, i) => <React.Fragment key={i}><span className="rise-word relative" style={{ "--d": start + i } as React.CSSProperties}>{w}{PEEKS[start + i] && <PeekABoo p={PEEKS[start + i]} />}</span>{i < list.length - 1 ? " " : ""}</React.Fragment>)}</>;
 }
 
+// On tablets and laptops (768px and wider) the headline sits on one line and is sized to fill the width, up to 5.5rem.
+// It measures the real text, so it still fits if the headline is changed in the Studio. Phones keep the wrapping size.
+function useFitOneLine(key: string) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const title = React.useRef<HTMLHeadingElement>(null);
+  React.useLayoutEffect(() => {
+    const b = box.current, h = title.current;
+    if (!b || !h) return;
+    const fit = () => {
+      if (innerWidth < 768) { h.style.fontSize = ""; h.style.whiteSpace = ""; return; }
+      h.style.whiteSpace = "nowrap";
+      h.style.fontSize = "100px";
+      const per = h.scrollWidth / 100; // headline width per px of font size
+      const size = Math.min(88, Math.max(36, (b.clientWidth * 0.98) / per));
+      h.style.fontSize = `${size}px`;
+      if (h.scrollWidth > b.clientWidth + 1) { h.style.whiteSpace = ""; } // a very long headline: let it wrap instead
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    document.fonts?.ready.then(fit).catch(() => {});
+    return () => ro.disconnect();
+  }, [key]);
+  return { box, title };
+}
+
 export function Hero() {
   const { shop } = useStore();
   const hero = { ...DEFAULT_PAGES.hero, ...shop.pages?.hero };
@@ -107,6 +133,7 @@ export function Hero() {
   const ig = igHandle(shop.artist);
   const season = useSeason();
   const message = seasonMessage(shop.artist, season);
+  const { box: fitBox, title: fitTitle } = useFitOneLine(`${title} ${accent}`);
 
   return (
     <section aria-labelledby="hero-title" className="relative mx-auto max-w-[1180px] pt-10 pb-14 text-center sm:pt-16 md:pb-20">
@@ -115,12 +142,12 @@ export function Hero() {
           <i key={i} className="sparkle" style={{ left: `${l}%`, top: `${t}%`, animationDelay: `${i * 0.45}s` }} />
         ))}
       </div>
-      <div className="mx-auto max-w-[46rem]">
+      <div ref={fitBox} className="mx-auto w-full">
         {message && <p className="season-message mb-4">{message}</p>}
-        <h1 id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
+        <h1 ref={fitTitle} id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
           <Rise words={title} start={0} /> <em className="text-primary not-italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
         </h1>
-        <p className="text-muted-foreground mx-auto mt-5 max-w-[34rem] text-lg leading-relaxed">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
+        <p className="text-muted-foreground mx-auto mt-5 max-w-[34rem] text-lg leading-relaxed md:max-w-none md:text-xl lg:text-[1.3rem]">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button asChild size="lg"><a href="#gallery">Browse the shop</a></Button>
           {ig && <Button asChild size="lg" variant="outline"><a href={igUrl(shop.artist)} target="_blank" rel="noopener"><InstagramIcon /> Follow on Instagram</a></Button>}

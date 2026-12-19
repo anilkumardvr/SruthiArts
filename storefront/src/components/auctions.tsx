@@ -377,10 +377,10 @@ export function Auctions() {
         {PETALS.map((pt, k) => <span key={k} className="petal" style={{ left: pt.left, "--s": `${pt.s}px`, "--t": `${pt.t}s`, "--d": `${pt.d}s`, "--dx": `${pt.dx}px` } as React.CSSProperties} />)}
       </div>
       <div className="mb-6 flex items-end justify-between gap-4">
-        <div>
+        <div className="w-full">
           <h2 id="auctions-title" className="flex items-center gap-3 text-[2.2rem] leading-none"><span className="shimmer-text">Auctions</span> <Gavel className="text-primary gavel-tap size-7" strokeWidth={1.5} /></h2>
           <p className="text-muted-foreground mt-2 text-sm">One-of-a-kind pieces, sold to the highest bidder. Bids update live.</p>
-          <p className="text-muted-foreground mt-3 max-w-[62ch] leading-relaxed">{text(shop.pages?.auctions?.intro, DEFAULT_PAGES.auctions.intro)}</p>
+          <p className="text-muted-foreground mt-3 leading-relaxed md:text-[1.05rem]">{text(shop.pages?.auctions?.intro, DEFAULT_PAGES.auctions.intro)}</p>
         </div>
       </div>
       <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
