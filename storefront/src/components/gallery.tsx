@@ -25,7 +25,7 @@ function CurrencyNote() {
       >
         {DISPLAY_CURRENCIES.map((c) => <option key={c.id} value={c.id}>{c.id}</option>)}
       </select>
-      <span><span aria-hidden="true">· </span>{display === "CAD" ? "charged in CAD" : `approx. ${CURRENCY_NAMES[display]}, charged in CAD at checkout`}</span>
+      {display !== "CAD" && <span className="basis-full text-xs">Approx. {CURRENCY_NAMES[display]}. You’re charged in CAD at checkout.</span>}
     </p>
   );
 }
