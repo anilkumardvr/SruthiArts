@@ -2,9 +2,8 @@ import * as React from "react";
 import { LayoutGrid, ShoppingCart, UserRound, Palette } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { ArtistDoodle } from "@/components/doodle";
 import { MusicButton } from "@/components/music";
-import { GREETINGS, seasonMessage, useSeason } from "@/lib/season";
+import { seasonMessage, useSeason } from "@/lib/season";
 
 import { InstagramIcon } from "@/components/icons";
 import { FadeImage } from "@/components/fade-image";
@@ -31,17 +30,6 @@ function CartButton({ className, label = false }: { className?: string; label?: 
         </span>
       )}
     </button>
-  );
-}
-
-// A tiny hand-drawn sparkle with a little heart, either side of the doodle greeting.
-function Sparkle({ flip = false }: { flip?: boolean }) {
-  return (
-    <svg viewBox="0 0 28 24" width="28" height="24" className="greeting-spark" style={flip ? { transform: "scaleX(-1)" } : undefined}>
-      <path d="M9 3 L10.6 8.4 L16 10 L10.6 11.6 L9 17 L7.4 11.6 L2 10 L7.4 8.4 Z" fill="currentColor" opacity=".85" />
-      <path d="M21 14.5 c-1.6 -2.2 -4.6 -.4 -3 1.8 l3 3.2 l3 -3.2 c1.6 -2.2 -1.4 -4 -3 -1.8 Z" fill="currentColor" opacity=".55" />
-      <circle cx="20" cy="5" r="1.4" fill="currentColor" opacity=".6" />
-    </svg>
   );
 }
 
@@ -121,28 +109,22 @@ export function Hero() {
   const message = seasonMessage(shop.artist, season);
 
   return (
-    <section aria-labelledby="hero-title" className="relative mx-auto grid max-w-[1180px] items-center gap-8 pt-8 pb-14 sm:pt-14 md:grid-cols-[1.05fr_.95fr] md:gap-10 md:pb-20">
+    <section aria-labelledby="hero-title" className="relative mx-auto max-w-[1180px] pt-10 pb-14 text-center sm:pt-16 md:pb-20">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         {[[12, 18], [78, 8], [88, 62], [40, 82], [6, 70], [60, 30], [30, 45]].map(([l, t], i) => (
           <i key={i} className="sparkle" style={{ left: `${l}%`, top: `${t}%`, animationDelay: `${i * 0.45}s` }} />
         ))}
       </div>
-      <div>
+      <div className="mx-auto max-w-[46rem]">
         {message && <p className="season-message mb-4">{message}</p>}
         <h1 id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
           <Rise words={title} start={0} /> <em className="text-primary italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
         </h1>
-        <p className="text-muted-foreground mt-5 max-w-[34rem] text-lg leading-relaxed">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
-        <div className="mt-8 flex flex-wrap gap-3">
+        <p className="text-muted-foreground mx-auto mt-5 max-w-[34rem] text-lg leading-relaxed">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button asChild size="lg"><a href="#gallery">Browse the shop</a></Button>
           {ig && <Button asChild size="lg" variant="outline"><a href={igUrl(shop.artist)} target="_blank" rel="noopener"><InstagramIcon /> Follow on Instagram</a></Button>}
         </div>
-      </div>
-      <div className="relative mx-auto w-full max-w-[520px]">
-        <p className="doodle-greeting" aria-hidden="true">
-          <Sparkle /><span>{GREETINGS[season]}</span><Sparkle flip />
-        </p>
-        <ArtistDoodle season={season} />
       </div>
     </section>
   );

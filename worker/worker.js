@@ -255,6 +255,47 @@ async function stockResponse(env, request, ctx) {
   return res;
 }
 
+// ---------- Visitor currency ----------
+// GET /api/locale → { country, rates: { CAD: 1, USD, INR }, date }. The shop shows prices in the visitor's currency
+// (India → INR, USA → USD, everyone else → CAD); checkout still charges CAD. Rates are refreshed every 6 hours from
+// the European Central Bank (via Frankfurter), with open.er-api.com as a backup, and kept in KV so a cold isolate
+// or a failed refresh still has the last good rates.
+const FX_TTL_MS = 6 * 3600 * 1000;
+let fxMemo = null; // { at, rates, date }
+async function fxRates(env) {
+  if (fxMemo && Date.now() - fxMemo.at < FX_TTL_MS) return fxMemo;
+  if (!fxMemo && env.ORDERS) {
+    try { const kept = JSON.parse((await env.ORDERS.get("fx:CAD")) || "null"); if (kept && kept.rates) fxMemo = kept; } catch { /* ignore */ }
+    if (fxMemo && Date.now() - fxMemo.at < FX_TTL_MS) return fxMemo;
+  }
+  const sources = [
+    async () => {
+      const d = await (await fetch("https://api.frankfurter.dev/v1/latest?base=CAD&symbols=USD,INR", { cf: { cacheTtl: 3600 } })).json();
+      return { USD: d.rates && d.rates.USD, INR: d.rates && d.rates.INR, date: d.date };
+    },
+    async () => {
+      const d = await (await fetch("https://open.er-api.com/v6/latest/CAD", { cf: { cacheTtl: 3600 } })).json();
+      return { USD: d.rates && d.rates.USD, INR: d.rates && d.rates.INR, date: (d.time_last_update_utc || "").slice(5, 16) };
+    },
+  ];
+  for (const get of sources) {
+    try {
+      const x = await get();
+      if (x.USD > 0 && x.INR > 0) {
+        fxMemo = { at: Date.now(), rates: { CAD: 1, USD: Number(x.USD), INR: Number(x.INR) }, date: String(x.date || "") };
+        if (env.ORDERS) await env.ORDERS.put("fx:CAD", JSON.stringify(fxMemo), { expirationTtl: 14 * 86400 });
+        return fxMemo;
+      }
+    } catch (e) { console.log("fx source failed", e.message); }
+  }
+  return fxMemo; // last good rates (possibly older than 6 hours), or null
+}
+async function localeResponse(env, request) {
+  const country = request.cf && typeof request.cf.country === "string" ? request.cf.country.slice(0, 2).toUpperCase() : "";
+  const fx = await fxRates(env);
+  return json({ country, rates: fx ? fx.rates : null, date: fx ? fx.date : "" }, 200, { "cache-control": "private, max-age=3600" });
+}
+
 // ---------- PayPal ----------
 const paypalBase = (env) => (env.PAYPAL_ENV === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com");
 async function paypalToken(env) {
@@ -1757,6 +1798,8 @@ export default {
         res = await squareConfirm(env, request, ctx);
       } else if (url.pathname === "/api/square/webhook" && request.method === "POST") {
         res = await squareWebhook(env, request, ctx);
+      } else if (url.pathname === "/api/locale" && request.method === "GET") {
+        res = await localeResponse(env, request);
       } else if (url.pathname === "/api/stock" && request.method === "GET") {
         res = await stockResponse(env, request, ctx);
       } else if (url.pathname === "/api/auctions" && request.method === "GET") {

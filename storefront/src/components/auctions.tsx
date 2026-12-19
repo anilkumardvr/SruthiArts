@@ -136,7 +136,7 @@ const PETALS = [
 
 // ---------- Bid dialog ----------
 function BidPanel({ p, st, now, onState }: { p: Painting; st: AuctionState; now: number; onState: (s: AuctionState) => void }) {
-  const { shop, money } = useStore();
+  const { shop, money, approx } = useStore();
   const a = shop.artist;
   const [bidder, setBidder] = React.useState<Bidder | null>(loadBidder);
   const [step, setStep] = React.useState<"who" | "code">("who");
@@ -232,7 +232,7 @@ function BidPanel({ p, st, now, onState }: { p: Painting; st: AuctionState; now:
           <Input ref={amountRef} id="b-amount" type="number" inputMode="decimal" min={st.minNext} step={st.increment} value={amount} onChange={(e) => setAmount(e.target.value)} className="text-lg" />
           <Button type="submit" size="lg" disabled={busy} className="shrink-0"><Gavel /> {busy ? "Bidding…" : "Place bid"}</Button>
         </div>
-        <small className="text-muted-foreground text-xs">Minimum {money(st.minNext)} · bids go up by at least {money(st.increment)}</small>
+        <small className="text-muted-foreground text-xs">Minimum {money(st.minNext)}{approx(st.minNext) && ` (${approx(st.minNext)})`} · bids go up by at least {money(st.increment)}</small>
       </div>
       {note}
       <p className="text-muted-foreground text-xs">
@@ -245,7 +245,7 @@ function BidPanel({ p, st, now, onState }: { p: Painting; st: AuctionState; now:
 }
 
 function BidDialog({ p, st, now, open, onOpenChange, onState }: { p?: Painting; st?: AuctionState; now: number; open: boolean; onOpenChange: (o: boolean) => void; onState: (s: AuctionState) => void }) {
-  const { money } = useStore();
+  const { money, approx } = useStore();
   const isPhone = useIsPhone();
   if (!p || !st) return null;
   const Title = isPhone ? DrawerTitle : DialogTitle;
@@ -264,7 +264,7 @@ function BidDialog({ p, st, now, open, onOpenChange, onState }: { p?: Painting; 
           <Desc className="text-muted-foreground mt-1 text-sm">{p.description}</Desc>
         </div>
         <div className="bg-secondary/60 grid grid-cols-2 gap-3 rounded-2xl p-4">
-          <div><p className="text-muted-foreground text-xs">{st.high == null ? "Starting bid" : "Current bid"}</p><p className="font-display text-primary text-2xl">{money(st.high ?? st.start)}</p><p className="text-muted-foreground text-xs">{st.count} bid{st.count === 1 ? "" : "s"}{st.leader ? ` · leading: ${st.leader}` : ""}</p></div>
+          <div><p className="text-muted-foreground text-xs">{st.high == null ? "Starting bid" : "Current bid"}</p><p className="font-display text-primary text-2xl">{money(st.high ?? st.start)}</p>{approx(st.high ?? st.start) && <p className="text-muted-foreground text-xs">{approx(st.high ?? st.start)}</p>}<p className="text-muted-foreground text-xs">{st.count} bid{st.count === 1 ? "" : "s"}{st.leader ? ` · leading: ${st.leader}` : ""}</p></div>
           <div><p className="text-muted-foreground text-xs">{st.status === "live" ? "Ends in" : "Ended"}</p><p className={cn("font-display text-2xl tabular-nums", st.status === "live" && left < 120000 && "text-destructive")}>{st.status === "live" ? countdown(left) : new Date(st.endsAt).toLocaleDateString()}</p>{st.reserve === "not_met" && st.status === "live" && <p className="text-muted-foreground text-xs">Reserve not met yet</p>}</div>
         </div>
         <BidPanel key={p.id} p={p} st={st} now={now} onState={onState} />
@@ -317,7 +317,7 @@ function HowBidding() {
 }
 
 export function Auctions() {
-  const { shop, money } = useStore();
+  const { shop, money, approx } = useStore();
   const a = shop.artist;
   const pieces = React.useMemo(() => shop.paintings.filter(isAuction), [shop.paintings]);
   const on = validCheckoutApi(a) && pieces.length > 0;
@@ -407,6 +407,7 @@ export function Auctions() {
                   <div>
                     <p className="text-muted-foreground text-xs">{!live ? (st.status === "won" ? "Sold for" : "Highest bid") : st.high == null ? "Starting bid" : "Current bid"}</p>
                     <p className="font-display text-primary text-2xl" data-testid="current-bid">{st.status === "ended" && st.high == null ? "—" : live ? <LivePrice value={st.high ?? st.start} text={money(st.high ?? st.start)} money={money} /> : money(st.high ?? st.start)}</p>
+                    {approx(st.high ?? st.start) && <p className="text-muted-foreground text-xs">{approx(st.high ?? st.start)} · bids in CAD</p>}
                     <p className="text-muted-foreground text-xs">{live && st.count >= 3 && <span className="text-primary mr-1 font-medium"><span className="flicker" aria-hidden="true">🔥</span> Hot · </span>}{st.count} bid{st.count === 1 ? "" : "s"}{st.leader && live ? ` · ${st.leader}` : ""}</p>
                   </div>
                   <div className="text-right">

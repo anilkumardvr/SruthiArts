@@ -85,7 +85,7 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
 
 // Viewer buttons when the cart is on: quantity, Add to cart, Buy now.
 function CartBlock({ p }: { p: Painting }) {
-  const { money, inCart, addToCart, openCart } = useStore();
+  const { price, inCart, addToCart, openCart } = useStore();
   const left = Math.min(stockOf(p), 20);
   const [qty, setQty] = React.useState(1);
   const [added, setAdded] = React.useState(0);
@@ -101,7 +101,7 @@ function CartBlock({ p }: { p: Painting }) {
       )}
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
         <Button size="lg" disabled={room < 1} onClick={() => setAdded(addToCart(p, qty))}>
-          {room < 1 ? (have ? "All available are in your cart" : "Sold out") : `Add to cart · ${money(p.price * Math.min(qty, room))}`}
+          {room < 1 ? (have ? "All available are in your cart" : "Sold out") : `Add to cart · ${price(p.price * Math.min(qty, room))}`}
         </Button>
         <Button size="lg" variant="outline" onClick={() => { const want = Math.min(qty, left); if (inCart(p.id) < want) addToCart(p, want - inCart(p.id)); openCart("details"); }}>
           Buy now
@@ -164,7 +164,7 @@ function Actions({ p }: { p: Painting }) {
 }
 
 function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d: number) => void; Title: typeof DialogTitle | typeof DrawerTitle; Description: typeof DialogDescription | typeof DrawerDescription }) {
-  const { shop, money } = useStore();
+  const { shop, money, price, display } = useStore();
   const sold = isSold(p);
   return (
     <div className="grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -177,7 +177,7 @@ function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d
         </div>
         <Description className="text-foreground/85 text-[.97rem] leading-relaxed">{p.description}</Description>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className={cn("font-display text-2xl", sold ? "text-muted-foreground text-lg italic" : "text-primary")}>{sold ? "Sold — in a private collection" : money(p.price)}</p>
+          <p className={cn("font-display text-2xl", sold ? "text-muted-foreground text-lg italic" : "text-primary")}>{sold ? "Sold — in a private collection" : price(p.price)}{!sold && display !== "CAD" && <span className="text-muted-foreground ml-2 font-sans text-sm">approx. · {money(p.price)} CAD</span>}</p>
           {!sold && <Badge variant="success">{stockLabel(p)}</Badge>}
         </div>
         <Actions p={p} />

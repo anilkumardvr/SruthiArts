@@ -1,6 +1,7 @@
 import * as React from "react";
 import { track } from "@/lib/track";
 
+import { type DisplayCurrency, useVisitorCurrency } from "@/lib/currency";
 import { type Buyer, type Painting, type Shop, cartOn as cartOnFor, emptyBuyer, fetchStock, forgetBuyer, isAuction, loadSavedBuyer, makeMoney, mergeStock, saveBuyer, stockOf } from "@/lib/shop";
 
 // The cart lives in this browser only (localStorage). Prices, stock and delivery fees are checked again by the
@@ -21,8 +22,13 @@ function loadCart(): CartItem[] {
 
 type Store = {
   shop: Shop;
-  money: (n: number) => string;
+  money: (n: number) => string; // CAD (what checkout charges and bids are placed in)
   currency: string;
+  price: (n: number) => string; // a shop price in the visitor's currency (INR / USD / CAD)
+  approx: (n: number) => string; // "≈ ₹3,980" beside a CAD amount; "" for CAD visitors
+  display: DisplayCurrency;
+  chooseCurrency: (c: DisplayCurrency) => void;
+  canSwitchCurrency: boolean;
   cartEnabled: boolean;
   setPaintings: (fn: (ps: Painting[]) => Painting[]) => void;
   // viewer
@@ -93,6 +99,8 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
 
   const currency = shop.artist.currency || "CAD";
   const money = React.useMemo(() => makeMoney(currency), [currency]);
+  const vc = useVisitorCurrency(shop.artist);
+  const price = React.useCallback((n: number) => vc.price(n, money), [vc, money]);
   const cartEnabled = cartOnFor(shop.artist);
 
   React.useEffect(() => {
@@ -223,6 +231,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
 
   const value: Store = {
     shop, money, currency, cartEnabled, setPaintings,
+    price, approx: vc.approx, display: vc.display, chooseCurrency: vc.choose, canSwitchCurrency: vc.canSwitch,
     current, openPiece, closePiece,
     lines, count, subtotal, inCart, addToCart, setQty, removeLine, clearCart, bump,
     cartOpen, cartStep, cartNotes, openCart, showCart, closeCart, setCartStep,

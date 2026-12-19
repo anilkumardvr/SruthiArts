@@ -41,7 +41,7 @@ function useTotals() {
 }
 
 function Totals({ withFee }: { withFee: boolean }) {
-  const { shop, money, subtotal, buyer, currency } = useStore();
+  const { shop, money, subtotal, buyer, currency, approx } = useStore();
   const t = useTotals();
   const fee = withFee ? t.fee : 0;
   const taxOn = Boolean(shop.artist.tax && shop.artist.tax.enabled);
@@ -61,6 +61,9 @@ function Totals({ withFee }: { withFee: boolean }) {
       )}
       <Separator className="my-2" />
       <div className={cn(row, "text-base font-semibold")}><dt>Total</dt><dd className="tabular-nums">{money(withFee ? t.total : subtotal)} {currency}</dd></div>
+      {approx(withFee ? t.total : subtotal) && (
+        <p className="text-muted-foreground text-right text-xs">{approx(withFee ? t.total : subtotal)}. You pay in {currency}; your bank converts it at its own rate.</p>
+      )}
     </dl>
   );
 }

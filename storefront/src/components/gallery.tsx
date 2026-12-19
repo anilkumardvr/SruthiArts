@@ -7,9 +7,31 @@ import { FadeImage } from "@/components/fade-image";
 import { categoriesOf, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, spec, stockLabel } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
+import { DISPLAY_CURRENCIES } from "@/lib/currency";
+
+// "Prices in Indian rupees (approx.)" with a switcher, shown when prices are converted or can be.
+const CURRENCY_NAMES = { CAD: "Canadian dollars", USD: "US dollars", INR: "Indian rupees" } as const;
+function CurrencyNote() {
+  const { display, chooseCurrency, canSwitchCurrency } = useStore();
+  if (!canSwitchCurrency) return null;
+  return (
+    <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+      <span>Prices in</span>
+      <select
+        aria-label="Show prices in"
+        value={display}
+        onChange={(e) => chooseCurrency(e.target.value as typeof display)}
+        className="text-foreground focus-visible:ring-ring/50 rounded-full border bg-transparent px-2.5 py-0.5 text-sm font-medium outline-none focus-visible:ring-[3px]"
+      >
+        {DISPLAY_CURRENCIES.map((c) => <option key={c.id} value={c.id}>{c.id}</option>)}
+      </select>
+      <span><span aria-hidden="true">· </span>{display === "CAD" ? "charged in CAD" : `approx. ${CURRENCY_NAMES[display]}, charged in CAD at checkout`}</span>
+    </p>
+  );
+}
 
 export function Gallery() {
-  const { shop, money, openPiece } = useStore();
+  const { shop, price, openPiece } = useStore();
   const [filter, setFilter] = React.useState("all");
   // Auction pieces are shown in the Auctions section instead.
   const ps = shop.paintings.filter((p) => !isAuction(p));
@@ -38,7 +60,10 @@ export function Gallery() {
   return (
     <section id="gallery" aria-labelledby="gallery-title" className="mx-auto max-w-[1180px] scroll-mt-16 py-6">
       <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <h2 id="gallery-title" className="text-[2.2rem] leading-none">Shop</h2>
+        <div>
+          <h2 id="gallery-title" className="text-[2.2rem] leading-none">Shop</h2>
+          <CurrencyNote />
+        </div>
         <ToggleGroup
           type="single"
           value={filter}
@@ -89,7 +114,7 @@ export function Gallery() {
                 <h3 className="font-display text-[1.1rem] leading-snug sm:text-[1.2rem]">{p.title}</h3>
                 {spec(p) && <p className="text-muted-foreground mt-0.5 text-[13px]">{spec(p)}</p>}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-primary font-medium">{sold ? "—" : money(p.price)}</span>
+                  <span className="text-primary font-medium">{sold ? "—" : price(p.price)}</span>
                   <Badge variant={sold ? "muted" : "success"}>{stockLabel(p)}</Badge>
                 </div>
               </div>
