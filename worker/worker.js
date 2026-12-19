@@ -257,18 +257,24 @@ async function stockResponse(env, request, ctx) {
 
 // ---------- Visitor currency ----------
 // GET /api/locale → { country, rates: { CAD: 1, USD, INR }, date }. The shop shows prices in the visitor's currency
-// (India → INR, USA → USD, everyone else → CAD); checkout still charges CAD. Rates are refreshed every 6 hours from
-// the European Central Bank (via Frankfurter), with open.er-api.com as a backup, and kept in KV so a cold isolate
-// or a failed refresh still has the last good rates.
-const FX_TTL_MS = 6 * 3600 * 1000;
+// (India → INR, USA → USD, everyone else → CAD); checkout still charges CAD. Rates are live market (mid-market) rates,
+// refreshed every hour, from Coinbase's public exchange-rate feed (updated every minute, close to Google's converter),
+// with the European Central Bank's daily reference rate (via Frankfurter) and open.er-api.com as backups. The last
+// good rates are kept in KV so a cold isolate or a failed refresh still has them.
+const FX_TTL_MS = 3600 * 1000;
 let fxMemo = null; // { at, rates, date }
 async function fxRates(env) {
   if (fxMemo && Date.now() - fxMemo.at < FX_TTL_MS) return fxMemo;
   if (!fxMemo && env.ORDERS) {
-    try { const kept = JSON.parse((await env.ORDERS.get("fx:CAD")) || "null"); if (kept && kept.rates) fxMemo = kept; } catch { /* ignore */ }
+    try { const kept = JSON.parse((await env.ORDERS.get("fx:CAD:v2")) || "null"); if (kept && kept.rates) fxMemo = kept; } catch { /* ignore */ }
     if (fxMemo && Date.now() - fxMemo.at < FX_TTL_MS) return fxMemo;
   }
   const sources = [
+    async () => {
+      const d = await (await fetch("https://api.coinbase.com/v2/exchange-rates?currency=CAD", { cf: { cacheTtl: 600 } })).json();
+      const r = (d && d.data && d.data.rates) || {};
+      return { USD: Number(r.USD), INR: Number(r.INR), date: new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC", source: "market" };
+    },
     async () => {
       const d = await (await fetch("https://api.frankfurter.dev/v1/latest?base=CAD&symbols=USD,INR", { cf: { cacheTtl: 3600 } })).json();
       return { USD: d.rates && d.rates.USD, INR: d.rates && d.rates.INR, date: d.date };
@@ -283,7 +289,7 @@ async function fxRates(env) {
       const x = await get();
       if (x.USD > 0 && x.INR > 0) {
         fxMemo = { at: Date.now(), rates: { CAD: 1, USD: Number(x.USD), INR: Number(x.INR) }, date: String(x.date || "") };
-        if (env.ORDERS) await env.ORDERS.put("fx:CAD", JSON.stringify(fxMemo), { expirationTtl: 14 * 86400 });
+        if (env.ORDERS) await env.ORDERS.put("fx:CAD:v2", JSON.stringify(fxMemo), { expirationTtl: 14 * 86400 });
         return fxMemo;
       }
     } catch (e) { console.log("fx source failed", e.message); }

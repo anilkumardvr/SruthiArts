@@ -2,7 +2,7 @@ import * as React from "react";
 import { type Artist, api, validCheckoutApi } from "@/lib/shop";
 
 // Prices are set and charged in CAD. Visitors from India see them in INR and from the USA in USD, converted at
-// today's rate from the checkout server (/api/locale). Cart, checkout and bids stay in CAD, with an "≈" estimate.
+// the current market rate from the checkout server (/api/locale, refreshed hourly). Cart, checkout and bids stay in CAD, with an "≈" estimate.
 export type DisplayCurrency = "CAD" | "USD" | "INR";
 export const DISPLAY_CURRENCIES: { id: DisplayCurrency; label: string }[] = [
   { id: "CAD", label: "CAD · Canadian dollar" },
@@ -12,20 +12,19 @@ export const DISPLAY_CURRENCIES: { id: DisplayCurrency; label: string }[] = [
 const BY_COUNTRY: Record<string, DisplayCurrency> = { IN: "INR", US: "USD", CA: "CAD" };
 const PICK_KEY = "sruthiarts.currency"; // the visitor's own choice, if they switched
 const LOCALE_KEY = "sruthiarts.locale"; // { at, country, rates } for this browser session
-const LOCALE_TTL = 3 * 3600 * 1000;
+const LOCALE_TTL = 3600 * 1000; // re-check the rate at least hourly
 
 type Locale = { country: string; rates: Record<DisplayCurrency, number> | null };
 const read = <T,>(store: Storage, key: string): T | null => { try { return JSON.parse(store.getItem(key) || "null"); } catch { return null; } };
 
-const whole: Record<DisplayCurrency, Intl.NumberFormat> = {
-  CAD: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 }),
-  USD: new Intl.NumberFormat("en-CA", { style: "currency", currency: "USD", maximumFractionDigits: 0 }), // "US$45"
-  INR: new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }), // "₹4,156"
+// Exact converted prices, to the paisa / cent, with no rounding to "nice" numbers: CA$65 → ₹4,156.23, US$45.02.
+const exact: Record<DisplayCurrency, Intl.NumberFormat> = {
+  CAD: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  USD: new Intl.NumberFormat("en-CA", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }), // "US$45.02"
+  INR: new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }), // "₹4,156.23"
 };
-const usdCents = new Intl.NumberFormat("en-CA", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }); // "US$0.69"
-// Rupees to the exact rupee (₹1 = 63.94 → ₹64). US dollars to the cent under US$20, whole dollars above.
-const round = (cur: DisplayCurrency, n: number) => (cur === "USD" && n < 20 ? Math.round(n * 100) / 100 : Math.round(n));
-const fmt = (cur: DisplayCurrency, n: number) => (cur === "USD" && n < 20 ? usdCents : whole[cur]).format(n);
+const round = (_cur: DisplayCurrency, n: number) => Math.round(n * 100) / 100;
+const fmt = (cur: DisplayCurrency, n: number) => exact[cur].format(n);
 
 export function useVisitorCurrency(a: Artist) {
   const base = (a.currency || "CAD").toUpperCase();
