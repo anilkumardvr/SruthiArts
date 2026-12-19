@@ -17,13 +17,15 @@ const LOCALE_TTL = 3 * 3600 * 1000;
 type Locale = { country: string; rates: Record<DisplayCurrency, number> | null };
 const read = <T,>(store: Storage, key: string): T | null => { try { return JSON.parse(store.getItem(key) || "null"); } catch { return null; } };
 
-const formatters: Record<DisplayCurrency, Intl.NumberFormat> = {
+const whole: Record<DisplayCurrency, Intl.NumberFormat> = {
   CAD: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 }),
-  USD: new Intl.NumberFormat("en-CA", { style: "currency", currency: "USD", maximumFractionDigits: 0 }), // "US$48"
-  INR: new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }), // "₹3,980"
+  USD: new Intl.NumberFormat("en-CA", { style: "currency", currency: "USD", maximumFractionDigits: 0 }), // "US$45"
+  INR: new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }), // "₹4,156"
 };
-// Converted prices are rounded so they read like prices: whole US dollars, rupees to the nearest 10.
-const round = (cur: DisplayCurrency, n: number) => (cur === "INR" ? Math.round(n / 10) * 10 : Math.round(n));
+const usdCents = new Intl.NumberFormat("en-CA", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }); // "US$0.69"
+// Rupees to the exact rupee (₹1 = 63.94 → ₹64). US dollars to the cent under US$20, whole dollars above.
+const round = (cur: DisplayCurrency, n: number) => (cur === "USD" && n < 20 ? Math.round(n * 100) / 100 : Math.round(n));
+const fmt = (cur: DisplayCurrency, n: number) => (cur === "USD" && n < 20 ? usdCents : whole[cur]).format(n);
 
 export function useVisitorCurrency(a: Artist) {
   const base = (a.currency || "CAD").toUpperCase();
@@ -60,9 +62,9 @@ export function useVisitorCurrency(a: Artist) {
   return React.useMemo(() => {
     const convert = (n: number) => (display === "CAD" || !rates ? n : round(display, n * rates[display]));
     // Shop prices in the visitor's currency.
-    const price = (n: number, money: (n: number) => string) => (display === "CAD" ? money(n) : formatters[display].format(convert(n)));
+    const price = (n: number, money: (n: number) => string) => (display === "CAD" ? money(n) : fmt(display, convert(n)));
     // "≈ ₹3,980" beside a CAD amount, or "" for CAD visitors.
-    const approx = (n: number) => (display === "CAD" ? "" : `≈ ${formatters[display].format(convert(n))}`);
+    const approx = (n: number) => (display === "CAD" ? "" : `≈ ${fmt(display, convert(n))}`);
     return { display, choose, canSwitch: Boolean(rates), price, approx, country: locale?.country || "" };
   }, [display, rates, choose, locale?.country]);
 }
