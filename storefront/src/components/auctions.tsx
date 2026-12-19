@@ -268,6 +268,7 @@ function BidDialog({ p, st, now, open, onOpenChange, onState }: { p?: Painting; 
           <div><p className="text-muted-foreground text-xs">{st.status === "live" ? "Ends in" : "Ended"}</p><p className={cn("font-display text-2xl tabular-nums", st.status === "live" && left < 120000 && "text-destructive")}>{st.status === "live" ? countdown(left) : new Date(st.endsAt).toLocaleDateString()}</p>{st.reserve === "not_met" && st.status === "live" && <p className="text-muted-foreground text-xs">Reserve not met yet</p>}</div>
         </div>
         <BidPanel key={p.id} p={p} st={st} now={now} onState={onState} />
+        {st.status === "live" && <HowBidding />}
         <Separator />
         <div>
           <h3 className="mb-2 text-sm font-medium">Bid history</h3>
@@ -289,30 +290,34 @@ function BidDialog({ p, st, now, open, onOpenChange, onState }: { p?: Painting; 
 }
 
 // ---------- Section ----------
-// How bidding works, under the auction cards. These describe the auction rules (set in the checkout server), so they live here rather than in the Studio.
+// How bidding works, shown in the bid window under the name, email and bid steps. These describe the auction rules
+// (set in the checkout server), so they live here rather than in the Studio.
 const BID_STEPS = [
-  { title: "Confirm your email", text: "Tap Place bid and confirm your email with a 6-digit code. You only need to do this once every 30 days on each device." },
+  { title: "Confirm your email", text: "Enter your name and email, and we’ll email you a 6-digit code. You only need to do this once every 30 days on each device." },
   { title: "Place your bid", text: "Bid at least the minimum shown. Bids update live, and we’ll email you if someone outbids you so you can bid again." },
   { title: "The final minutes", text: "A bid in the last 2 minutes adds 2 more, so everyone gets a fair chance to respond. Some pieces have a reserve price they must reach to sell." },
   { title: "Win and pay", text: "When the timer ends, the highest bidder gets an email with a link to pay within 48 hours. Delivery is added when you pay." },
 ];
 function HowBidding() {
   return (
-    <div className="bg-card/70 mt-8 rounded-[1.6rem] border p-6 sm:p-8">
-      <h3 className="font-display text-xl">How bidding works</h3>
-      <ol className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+    <details className="bg-secondary/40 group rounded-2xl border p-4 [&_summary::-webkit-details-marker]:hidden" open>
+      <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
+        How bidding works
+        <span aria-hidden="true" className="text-muted-foreground text-xs transition-transform group-open:rotate-180">▾</span>
+      </summary>
+      <ol className="mt-3 grid gap-3">
         {BID_STEPS.map((st, k) => (
-          <li key={k} className="flex gap-3">
-            <span aria-hidden="true" className="bg-primary text-primary-foreground grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold">{k + 1}</span>
+          <li key={k} className="flex gap-2.5">
+            <span aria-hidden="true" className="bg-primary text-primary-foreground grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold">{k + 1}</span>
             <div>
-              <p className="font-medium">{st.title}</p>
-              <p className="text-muted-foreground mt-1 text-sm leading-relaxed">{st.text}</p>
+              <p className="text-sm font-medium">{st.title}</p>
+              <p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{st.text}</p>
             </div>
           </li>
         ))}
       </ol>
-      <p className="text-muted-foreground mt-5 text-xs">Bids are binding and can’t be withdrawn once placed.</p>
-    </div>
+      <p className="text-muted-foreground mt-3 text-[11px]">Bids are binding and can’t be withdrawn once placed.</p>
+    </details>
   );
 }
 
@@ -422,7 +427,6 @@ export function Auctions() {
           );
         })}
       </ul>
-      <HowBidding />
       <BidDialog p={cur?.p} st={cur?.st} now={now} open={Boolean(cur)} onOpenChange={(o) => !o && setOpenId(null)} onState={setOne} />
     </section>
   );
