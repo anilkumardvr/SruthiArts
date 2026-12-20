@@ -544,18 +544,12 @@ html[data-logo-font]:not([data-logo-font="italiana"]) .wordmark-strong { -webkit
   .auction-ribbon { top: 16px; right: -50px; width: 150px; padding: 2px 0; font-size: 7.5px; letter-spacing: 0.14em; }
 }
 
-/* Headline written by a star (see useStarWrite): the text shows up to the star's position. */
-.star-writing {
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(var(--rx, 0px) - 14px), transparent calc(var(--rx, 0px) + 6px));
-  mask-image: linear-gradient(90deg, #000 0, #000 calc(var(--rx, 0px) - 14px), transparent calc(var(--rx, 0px) + 6px));
-}
+/* A star that keeps tracing the headline letters (see useStarTrace). */
 .write-star {
   position: absolute; left: 0; top: 0; z-index: 2; width: var(--sz); height: var(--sz); pointer-events: none;
   color: #f6c453; filter: drop-shadow(0 0 4px #fff3c4) drop-shadow(0 0 10px rgba(246, 196, 83, .9)) drop-shadow(0 0 18px rgba(224, 120, 156, .55));
-  will-change: transform;
+  will-change: transform; transition: opacity .6s;
 }
-.write-star-done { animation: write-star-out .9s ease-out forwards; }
-@keyframes write-star-out { 0% { opacity: 1; scale: 1; } 35% { opacity: 1; scale: 1.7; } 100% { opacity: 0; scale: .2; } }
 .write-dust {
   position: absolute; z-index: 1; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; pointer-events: none; border-radius: 50%;
   background: radial-gradient(circle, #fff 0 30%, #f6c453 60%, transparent 70%);
