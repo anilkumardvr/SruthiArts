@@ -312,8 +312,9 @@
 @keyframes parade-ear { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
 .parade-ear { transform-origin: 30% 10%; animation: parade-ear 0.36s ease-in-out infinite; }
 /* The fairground behind them. */
-.fair { position: absolute; bottom: 12px; left: 50%; width: 840px; height: 105px; transform: translateX(-50%); opacity: 0.85; }
-@media (max-width: 640px) { .parade-strip { height: 104px; } .fair { width: 660px; height: 82.5px; } }
+/* The whole fair always shows: it shrinks to the screen's width on phones (same scene as on a laptop). */
+.fair { position: absolute; bottom: 12px; left: 50%; width: min(840px, 100%); height: auto; aspect-ratio: 8 / 1; transform: translateX(-50%); opacity: 0.85; }
+@media (max-width: 640px) { .parade-strip { height: 92px; } .parade { width: 168px; height: 48px; } }
 /* A soft white halo keeps the walkers readable in front of the stalls. */
 .parade { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px rgba(255, 255, 255, 0.9)); }
 .fair-wheel { transform-origin: 85px 64px; animation: fair-spin 22s linear infinite; }
