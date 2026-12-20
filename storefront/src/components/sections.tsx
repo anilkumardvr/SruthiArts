@@ -64,42 +64,112 @@ export function SiteHeader() {
   );
 }
 
-// Headline words rise in one by one.
-// Little paint-drop sprites that play peekaboo from behind some of the headline words.
-type Peek = { side: "top" | "right"; color: string; delay: number; at?: string };
-const PEEKS: Record<number, Peek> = {
-  0: { side: "top", color: "#e0789c", delay: 1.6, at: "30%" },
-  2: { side: "right", color: "#a8dcc5", delay: 4.2 },
-  3: { side: "top", color: "#f8dc8a", delay: 6.6, at: "58%" },
-  4: { side: "right", color: "#c9b6ea", delay: 9.0 },
-  1: { side: "top", color: "#a9d3f0", delay: 11.4, at: "62%" },
-};
-function PaintSprite({ color }: { color: string }) {
-  return (
-    <svg viewBox="0 0 40 44" className="sprite-body" aria-hidden="true">
-      <path d="M20 3 C24 10 34 17 34 27 A14 14 0 0 1 6 27 C6 17 16 10 20 3 Z" fill={color} stroke="#3b1d2c" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M13 17 q3 -5 7 -7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".75" />
-      <g className="sprite-eyes"><ellipse cx="15" cy="25" rx="2.2" ry="2.8" fill="#3b1d2c" /><ellipse cx="25" cy="25" rx="2.2" ry="2.8" fill="#3b1d2c" />
-        <circle cx="15.8" cy="24" r=".8" fill="#fff" /><circle cx="25.8" cy="24" r=".8" fill="#fff" /></g>
-      <circle cx="11.5" cy="30" r="2.4" fill="#e0789c" opacity=".5" /><circle cx="28.5" cy="30" r="2.4" fill="#e0789c" opacity=".5" />
-      <path d="M18 30 q2 2 4 0" fill="none" stroke="#3b1d2c" strokeWidth="1.3" strokeLinecap="round" />
-      <ellipse cx="7.5" cy="33" rx="3.4" ry="2.8" fill={color} stroke="#3b1d2c" strokeWidth="1.3" />
-      <ellipse cx="32.5" cy="33" rx="3.4" ry="2.8" fill={color} stroke="#3b1d2c" strokeWidth="1.3" />
-    </svg>
-  );
-}
-function PeekABoo({ p }: { p: Peek }) {
-  return (
-    <span aria-hidden="true" className={`peek peek-${p.side}`} style={{ "--pd": `${p.delay}s`, ...(p.at ? { left: p.at } : {}) } as React.CSSProperties}>
-      <span className="peek-sprite"><PaintSprite color={p.color} /></span>
-    </span>
-  );
-}
-
-function Rise({ words, start }: { words: string; start: number }) {
-  if (reduceMotion()) return <>{words}</>;
-  const list = words.trim().split(/\s+/);
-  return <>{list.map((w, i) => <React.Fragment key={i}><span className="rise-word relative" style={{ "--d": start + i } as React.CSSProperties}>{w}{PEEKS[start + i] && <PeekABoo p={PEEKS[start + i]} />}</span>{i < list.length - 1 ? " " : ""}</React.Fragment>)}</>;
+// A fairy-tale star "writes" the headline: it flies through the letters from the first S to the last s, and the
+// text appears behind it, leaving a short trail of gold sparkles. The path follows the actual letters: the headline is
+// drawn once on a hidden canvas in the same font, and for each column the star sits in the middle of the ink nearest
+// to where it just was. Plays once per visit; reduced-motion visitors just see the text.
+function useStarWrite(h1: React.RefObject<HTMLHeadingElement | null>, key: string) {
+  React.useLayoutEffect(() => {
+    const el = h1.current;
+    const host = el?.parentElement;
+    if (!el || !host || reduceMotion()) return;
+    let raf = 0, stop = false;
+    const made: HTMLElement[] = [];
+    el.classList.add("star-writing");
+    el.style.setProperty("--rx", "0px");
+    const finish = () => { el.classList.remove("star-writing"); el.style.removeProperty("--rx"); };
+    (async () => {
+      try { await document.fonts?.ready; } catch { /* ignore */ }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      if (stop) return;
+      const cs = getComputedStyle(el);
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = range.getClientRects();
+      if (rects.length !== 1 && new Set([...rects].map((r) => Math.round(r.top))).size > 1) { finish(); return; } // wrapped: skip
+      const tr = range.getBoundingClientRect(), er = el.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      const W = Math.ceil(tr.width), H = Math.ceil(tr.height);
+      if (W < 20 || H < 10) { finish(); return; }
+      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+      const cv = document.createElement("canvas");
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext("2d", { willReadFrequently: true });
+      if (!ctx) { finish(); return; }
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const m = ctx.measureText(text);
+      const asc = m.fontBoundingBoxAscent || m.actualBoundingBoxAscent, desc = m.fontBoundingBoxDescent || m.actualBoundingBoxDescent;
+      const scaleX = W / Math.max(1, m.width); // tiny width differences between canvas and page
+      ctx.setTransform(scaleX, 0, 0, 1, 0, 0);
+      ctx.fillText(text, 0, (H - (asc + desc)) / 2 + asc);
+      const px = ctx.getImageData(0, 0, W, H).data;
+      // One point per 2px column: the centre of the inked run nearest the previous point.
+      const step = 2, pts: { x: number; y: number | null }[] = [];
+      let prev = H * 0.55;
+      for (let x = 0; x < W; x += step) {
+        let best: number | null = null, run = -1;
+        for (let y = 0; y <= H; y++) {
+          const on = y < H && px[(y * W + x) * 4 + 3] > 90;
+          if (on && run < 0) run = y;
+          if (!on && run >= 0) { const c = (run + y - 1) / 2; if (best == null || Math.abs(c - prev) < Math.abs(best - prev)) best = c; run = -1; }
+        }
+        if (best != null) prev = best;
+        pts.push({ x, y: best });
+      }
+      const first = pts.findIndex((p) => p.y != null);
+      let last = pts.length - 1; while (last > 0 && pts[last].y == null) last--;
+      if (first < 0) { finish(); return; }
+      // Glide across the gaps between letters, then smooth the wobble.
+      for (let i = first, j; i <= last; i++) {
+        if (pts[i].y != null) continue;
+        j = i; while (pts[j].y == null) j++;
+        const a = pts[i - 1].y as number, b = pts[j].y as number;
+        for (let k = i; k < j; k++) pts[k].y = a + ((b - a) * (k - i + 1)) / (j - i + 1) - Math.sin(((k - i + 1) / (j - i + 1)) * Math.PI) * H * 0.12;
+        i = j;
+      }
+      const path = pts.slice(first, last + 1).map((p, i, arr) => {
+        let sum = 0, n = 0;
+        for (let k = Math.max(0, i - 2); k <= Math.min(arr.length - 1, i + 2); k++) { sum += arr[k].y as number; n++; }
+        return { x: p.x, y: sum / n };
+      });
+      const ox = tr.left - hr.left, oy = tr.top - hr.top, mx = tr.left - er.left;
+      const star = document.createElement("span");
+      star.className = "write-star";
+      star.setAttribute("aria-hidden", "true");
+      star.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 0 L14.2 9.8 L24 12 L14.2 14.2 L12 24 L9.8 14.2 L0 12 L9.8 9.8 Z" fill="currentColor"/></svg>';
+      star.style.setProperty("--sz", `${Math.max(18, Math.min(34, parseFloat(cs.fontSize) * 0.42))}px`);
+      host.append(star); made.push(star);
+      const D = Math.min(3600, Math.max(2000, W * 3));
+      let t0 = 0, lastDust = 0;
+      const frame = (now: number) => {
+        if (stop) return;
+        if (!t0) t0 = now;
+        const t = Math.min(1, (now - t0) / D);
+        const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; // ease in-out
+        const p = path[Math.min(path.length - 1, Math.round(e * (path.length - 1)))];
+        const sx = ox + p.x, sy = oy + p.y;
+        star.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%) rotate(${e * 540}deg)`;
+        el.style.setProperty("--rx", `${mx + p.x + 2}px`);
+        if (now - lastDust > 45) {
+          lastDust = now;
+          const d = document.createElement("span");
+          d.className = "write-dust";
+          d.setAttribute("aria-hidden", "true");
+          d.style.left = `${sx + (Math.random() - 0.5) * 8}px`;
+          d.style.top = `${sy + (Math.random() - 0.5) * 8}px`;
+          d.style.setProperty("--dx", `${(Math.random() - 0.5) * 24}px`);
+          d.style.setProperty("--dy", `${8 + Math.random() * 18}px`);
+          host.append(d); made.push(d);
+          setTimeout(() => d.remove(), 1000);
+        }
+        if (t < 1) { raf = requestAnimationFrame(frame); return; }
+        finish();
+        star.classList.add("write-star-done"); // a last twinkle on the final letter, then it fades away
+        setTimeout(() => star.remove(), 900);
+      };
+      raf = requestAnimationFrame(frame);
+    })();
+    return () => { stop = true; cancelAnimationFrame(raf); made.forEach((n) => n.remove()); finish(); };
+  }, [h1, key]);
 }
 
 // The headline sits on one line and is sized to fill the width (phones, tablets and laptops), up to 88px.
@@ -135,18 +205,14 @@ export function Hero() {
   const season = useSeason();
   const message = seasonMessage(shop.artist, season);
   const { box: fitBox, title: fitTitle } = useFitOneLine(`${title} ${accent}`);
+  useStarWrite(fitTitle, `${title} ${accent}`);
 
   return (
     <section aria-labelledby="hero-title" className="relative mx-auto max-w-[1180px] pt-10 pb-6 text-center sm:pt-16 md:pb-8">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        {[[12, 18], [78, 8], [88, 62], [40, 82], [6, 70], [60, 30], [30, 45]].map(([l, t], i) => (
-          <i key={i} className="sparkle" style={{ left: `${l}%`, top: `${t}%`, animationDelay: `${i * 0.45}s` }} />
-        ))}
-      </div>
-      <div ref={fitBox} className="mx-auto w-full">
+      <div ref={fitBox} className="relative mx-auto w-full">
         {message && <p className="season-message mb-4">{message}</p>}
         <h1 ref={fitTitle} id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
-          <Rise words={title} start={0} /> <em className="text-primary not-italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
+          {title} <em className="text-primary not-italic">{accent}</em>
         </h1>
         <p className="text-muted-foreground mx-auto mt-4 max-w-none text-justify text-[1.05rem] leading-relaxed [text-align-last:center] sm:text-lg md:text-center md:[text-align-last:auto] md:text-xl lg:text-[1.3rem]">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
       </div>
