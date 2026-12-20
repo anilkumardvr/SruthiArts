@@ -64,8 +64,8 @@ export function SiteHeader() {
   );
 }
 
-// A fairy-tale star keeps tracing the headline, letter by letter: round the S, up and down the M, and so on to the
-// last s, then floats back to the start and goes again. The letter shapes come from drawing the headline on a hidden
+// A small star slowly traces the headline one letter at a time: it fades in at the start of a letter, follows its
+// shape once to the end with a soft gold trail, fades out, and moves on to the next letter, then loops. The letter shapes come from drawing the headline on a hidden
 // canvas in the same font and following the outline of each letter. It pauses while the headline is off screen,
 // and reduced-motion visitors see no star.
 type Pt = { x: number; y: number };
@@ -121,13 +121,14 @@ function useStarTrace(h1: React.RefObject<HTMLHeadingElement | null>, key: strin
     const host = el?.parentElement;
     if (!el || !host || reduceMotion()) return;
     let raf = 0, stop = false, visible = true;
-    let route: Pt[] = [], lens: number[] = [], total = 0, speed = 200, dist = 0, last = 0, lastDust = 0;
-    const star = document.createElement("span");
-    star.className = "write-star";
-    star.setAttribute("aria-hidden", "true");
-    star.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 0 L14.2 9.8 L24 12 L14.2 14.2 L12 24 L9.8 14.2 L0 12 L9.8 9.8 Z" fill="currentColor"/></svg>';
-    star.style.opacity = "0";
-    host.append(star);
+    // One canvas over the headline draws the star and its soft fading trail.
+    const cv = document.createElement("canvas");
+    cv.className = "trace-canvas";
+    cv.setAttribute("aria-hidden", "true");
+    host.append(cv);
+    const g = cv.getContext("2d");
+    const MARGIN = 48;
+    let letters: Pt[][] = [], fs = 40, dpr = 1;
 
     const build = () => {
       const cs = getComputedStyle(el);
@@ -135,12 +136,17 @@ function useStarTrace(h1: React.RefObject<HTMLHeadingElement | null>, key: strin
       range.selectNodeContents(el);
       const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
       const tr = range.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      // The canvas reaches MARGIN px past the headline on every side so the star's glow is never cut off.
+      cv.width = Math.round((hr.width + MARGIN * 2) * dpr); cv.height = Math.round((hr.height + MARGIN * 2) * dpr);
+      cv.style.width = `${hr.width + MARGIN * 2}px`; cv.style.height = `${hr.height + MARGIN * 2}px`;
+      cv.style.left = `${-MARGIN}px`; cv.style.top = `${-MARGIN}px`;
       const W = Math.ceil(tr.width), H = Math.ceil(tr.height);
-      route = []; total = 0;
-      if (tops.size > 1 || W < 20 || H < 10) { star.style.opacity = "0"; return; } // wrapped headline: no star
-      const cv = document.createElement("canvas");
-      cv.width = W; cv.height = H;
-      const ctx = cv.getContext("2d", { willReadFrequently: true });
+      letters = [];
+      if (tops.size > 1 || W < 20 || H < 10) return; // wrapped headline: no star
+      const off = document.createElement("canvas");
+      off.width = W; off.height = H;
+      const ctx = off.getContext("2d", { willReadFrequently: true });
       if (!ctx) return;
       const text = (el.textContent || "").replace(/\s+/g, " ").trim();
       ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
@@ -150,76 +156,105 @@ function useStarTrace(h1: React.RefObject<HTMLHeadingElement | null>, key: strin
       ctx.fillText(text, 0, (H - (asc + desc)) / 2 + asc);
       const px = ctx.getImageData(0, 0, W, H).data, mask = new Uint8Array(W * H);
       for (let k = 0; k < W * H; k++) mask[k] = px[k * 4 + 3] > 110 ? 1 : 0;
-      const ox = tr.left - hr.left, oy = tr.top - hr.top;
-      const loops = letterOutlines(mask, W, H).map((c) => c.map((p) => ({ x: p.x + ox, y: p.y + oy })));
-      if (!loops.length) return;
-      // Letter outlines joined by little hops over the gaps; the last hop floats back above the text to the first S.
-      const hop = (a: Pt, b: Pt, lift: number) => {
-        const n = Math.max(6, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 4));
-        return Array.from({ length: n }, (_, k) => {
-          const t = (k + 1) / (n + 1);
-          return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * lift };
+      fs = parseFloat(cs.fontSize);
+      const ox = tr.left - hr.left + MARGIN, oy = tr.top - hr.top + MARGIN;
+      const minLen = fs * 0.6; // skip tiny pieces such as the dot on an i
+      letters = letterOutlines(mask, W, H)
+        .map((c) => c.map((p) => ({ x: p.x + ox, y: p.y + oy })))
+        .filter((c) => c.length * 2 > minLen)
+        .map((c) => {
+          // Extra smoothing so the star glides rather than steps.
+          return c.map((_, k) => {
+            let ax = 0, ay = 0;
+            for (let q = -4; q <= 4; q++) { const p = c[(k + q + c.length) % c.length]; ax += p.x; ay += p.y; }
+            return { x: ax / 9, y: ay / 9 };
+          });
         });
-      };
-      loops.forEach((c, k) => {
-        route.push(...c, c[0]);
-        const next = loops[(k + 1) % loops.length];
-        route.push(...hop(c[0], next[0], k === loops.length - 1 ? H * 0.9 : H * 0.25));
-      });
-      lens = [0];
-      for (let k = 1; k < route.length; k++) lens.push(lens[k - 1] + Math.hypot(route[k].x - route[k - 1].x, route[k].y - route[k - 1].y));
-      total = lens[lens.length - 1];
-      const fs = parseFloat(cs.fontSize);
-      speed = fs * 5.2; // about 18 seconds round the whole headline on a laptop
-      star.style.setProperty("--sz", `${Math.max(16, Math.min(30, fs * 0.34))}px`);
-      star.style.opacity = "1";
     };
-    const pointAt = (d: number) => {
-      let lo = 0, hi = lens.length - 1;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (lens[mid] < d) lo = mid + 1; else hi = mid; }
-      const k = Math.max(1, lo), a = route[k - 1], b = route[k], seg = lens[k] - lens[k - 1] || 1, t = (d - lens[k - 1]) / seg;
+
+    // Timeline: each letter fades in, is traced once from start to end, fades out, short pause, next letter.
+    const FADE = 450, PAUSE = 350;
+    let li = 0, t0 = 0, pathLen: number[] = [];
+    const prep = () => {
+      const c = letters[li];
+      pathLen = [0];
+      for (let k = 1; k < c.length; k++) pathLen.push(pathLen[k - 1] + Math.hypot(c[k].x - c[k - 1].x, c[k].y - c[k - 1].y));
+    };
+    const at = (c: Pt[], d: number) => {
+      let lo = 0, hi = pathLen.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (pathLen[mid] < d) lo = mid + 1; else hi = mid; }
+      const k = Math.max(1, lo), a = c[k - 1], b = c[k], seg = pathLen[k] - pathLen[k - 1] || 1, t = (d - pathLen[k - 1]) / seg;
       return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    };
+    const drawStar = (x: number, y: number, r: number, alpha: number, spin: number) => {
+      if (!g) return;
+      g.save();
+      g.globalAlpha = alpha;
+      const glow = g.createRadialGradient(x, y, 0, x, y, r * 3.2);
+      glow.addColorStop(0, "rgba(255, 244, 214, .9)");
+      glow.addColorStop(0.35, "rgba(240, 196, 110, .35)");
+      glow.addColorStop(1, "rgba(240, 196, 110, 0)");
+      g.fillStyle = glow;
+      g.beginPath(); g.arc(x, y, r * 3.2, 0, Math.PI * 2); g.fill();
+      g.translate(x, y); g.rotate(spin);
+      g.fillStyle = "#fff8e6";
+      g.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4, rr = k % 2 === 0 ? r : r * 0.28;
+        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      g.closePath(); g.fill();
+      g.restore();
     };
     const frame = (now: number) => {
       if (stop) return;
       raf = requestAnimationFrame(frame);
-      if (!visible || !total) { last = now; return; }
-      const dt = last ? Math.min(64, now - last) : 16;
-      last = now;
-      dist = (dist + (speed * dt) / 1000) % total;
-      const p = pointAt(dist);
-      star.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) rotate(${(now / 8) % 360}deg)`;
-      if (now - lastDust > 70) {
-        lastDust = now;
-        const d = document.createElement("span");
-        d.className = "write-dust";
-        d.setAttribute("aria-hidden", "true");
-        d.style.left = `${p.x + (Math.random() - 0.5) * 6}px`;
-        d.style.top = `${p.y + (Math.random() - 0.5) * 6}px`;
-        d.style.setProperty("--dx", `${(Math.random() - 0.5) * 18}px`);
-        d.style.setProperty("--dy", `${6 + Math.random() * 14}px`);
-        host.append(d);
-        setTimeout(() => d.remove(), 1000);
+      if (!g || !visible || !letters.length) { t0 = 0; return; }
+      if (!t0) { t0 = now; prep(); }
+      const c = letters[li % letters.length];
+      const total = pathLen[pathLen.length - 1] || 1;
+      const trace = Math.max(1800, Math.min(4200, (total / fs) * 520)); // slow and steady: ~2–4 s a letter
+      const e = now - t0;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, cv.width, cv.height);
+      if (e > trace + FADE * 2 + PAUSE) { li = (li + 1) % letters.length; t0 = now; prep(); return; }
+      const u = Math.min(1, Math.max(0, (e - FADE * 0.5) / trace));
+      const eased = 0.5 - Math.cos(u * Math.PI) / 2;
+      const d = eased * total;
+      const alpha = e < FADE ? e / FADE : e > trace + FADE ? Math.max(0, 1 - (e - trace - FADE) / FADE) : 1;
+      // Fading gold trail behind the star along the letter.
+      const tail = Math.min(d, fs * 1.6);
+      if (tail > 1) {
+        g.lineCap = "round"; g.lineJoin = "round";
+        const N = 24;
+        for (let k = 0; k < N; k++) {
+          const a = at(c, d - tail + (tail * k) / N), b = at(c, d - tail + (tail * (k + 1)) / N);
+          g.strokeStyle = `rgba(232, 184, 92, ${(alpha * 0.55 * (k + 1)) / N})`;
+          g.lineWidth = Math.max(1.2, fs * 0.035) * (0.4 + (0.6 * (k + 1)) / N);
+          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+        }
       }
+      const p = at(c, d);
+      drawStar(p.x, p.y, Math.max(5, Math.min(11, fs * 0.13)), alpha, now / 1400);
     };
-    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting && !document.hidden; }, { threshold: 0 });
+    const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting && !document.hidden; }, { threshold: 0 });
     io.observe(el);
     const onVis = () => { visible = !document.hidden; };
     document.addEventListener("visibilitychange", onVis);
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const ro = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { const f = total ? dist / total : 0; build(); dist = f * total; }, 120); });
+    let rt: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { build(); t0 = 0; li = li % Math.max(1, letters.length); }, 150); });
     (async () => {
       try { await document.fonts?.ready; } catch { /* ignore */ }
-      await new Promise((r) => setTimeout(r, 250)); // let the headline settle at its fitted size
+      await new Promise((r) => setTimeout(r, 400)); // let the headline settle at its fitted size
       if (stop) return;
       build();
       ro.observe(host);
       raf = requestAnimationFrame(frame);
     })();
     return () => {
-      stop = true; cancelAnimationFrame(raf); clearTimeout(t); io.disconnect(); ro.disconnect();
+      stop = true; cancelAnimationFrame(raf); clearTimeout(rt); io.disconnect(); ro.disconnect();
       document.removeEventListener("visibilitychange", onVis);
-      star.remove(); host.querySelectorAll(".write-dust").forEach((n) => n.remove());
+      cv.remove();
     };
   }, [h1, key]);
 }
