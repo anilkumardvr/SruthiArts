@@ -64,199 +64,25 @@ export function SiteHeader() {
   );
 }
 
-// A small star slowly traces the headline one letter at a time: it fades in at the start of a letter, follows its
-// shape once to the end with a soft gold trail, fades out, and moves on to the next letter, then loops. The letter shapes come from drawing the headline on a hidden
-// canvas in the same font and following the outline of each letter. It pauses while the headline is off screen,
-// and reduced-motion visitors see no star.
-type Pt = { x: number; y: number };
-function letterOutlines(mask: Uint8Array, W: number, H: number): Pt[][] {
-  const seen = new Uint8Array(W * H);
-  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x] === 1;
-  const comps: { minX: number; start: number; size: number }[] = [];
-  for (let i = 0; i < W * H; i++) {
-    if (!mask[i] || seen[i]) continue;
-    // Flood-fill one letter (or a letter part such as the dot of an i).
-    let size = 0, minX = W, start = i;
-    const stack = [i]; seen[i] = 1;
-    while (stack.length) {
-      const k = stack.pop() as number, x = k % W, y = (k / W) | 0;
-      size++;
-      if (x < minX) minX = x;
-      if (y < ((start / W) | 0) || (y === ((start / W) | 0) && x < start % W)) start = k;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const nx = x + dx, ny = y + dy, n = ny * W + nx;
-        if (at(nx, ny) && !seen[n]) { seen[n] = 1; stack.push(n); }
-      }
-    }
-    if (size > 6) comps.push({ minX, start, size });
-  }
-  comps.sort((a, b) => a.minX - b.minX);
-  // Moore-neighbour tracing of each piece's outer edge, clockwise from its top-left pixel.
-  const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
-  return comps.map(({ start }) => {
-    const sx = start % W, sy = (start / W) | 0;
-    const out: Pt[] = [{ x: sx, y: sy }];
-    let x = sx, y = sy, d = 6, guard = W * H;
-    do {
-      let moved = false;
-      for (let t = 0; t < 8; t++) {
-        const nd = (d + 6 + t) % 8, nx = x + dirs[nd][0], ny = y + dirs[nd][1];
-        if (at(nx, ny)) { x = nx; y = ny; d = nd; moved = true; break; }
-      }
-      if (!moved) break;
-      out.push({ x, y });
-    } while ((x !== sx || y !== sy) && --guard > 0);
-    // Keep every 2nd point and smooth the pixel steps.
-    const thin = out.filter((_, k) => k % 2 === 0);
-    return thin.map((_, k) => {
-      let ax = 0, ay = 0, n = 0;
-      for (let q = -2; q <= 2; q++) { const p = thin[(k + q + thin.length) % thin.length]; ax += p.x; ay += p.y; n++; }
-      return { x: ax / n, y: ay / n };
-    });
-  }).filter((c) => c.length > 4);
-}
-function useStarTrace(h1: React.RefObject<HTMLHeadingElement | null>, key: string) {
-  React.useEffect(() => {
-    const el = h1.current;
-    const host = el?.parentElement;
-    if (!el || !host || reduceMotion()) return;
-    let raf = 0, stop = false, visible = true;
-    // One canvas over the headline draws the star and its soft fading trail.
-    const cv = document.createElement("canvas");
-    cv.className = "trace-canvas";
-    cv.setAttribute("aria-hidden", "true");
-    host.append(cv);
-    const g = cv.getContext("2d");
-    const MARGIN = 48;
-    let letters: Pt[][] = [], fs = 40, dpr = 1;
-
-    const build = () => {
-      const cs = getComputedStyle(el);
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
-      const tr = range.getBoundingClientRect(), hr = host.getBoundingClientRect();
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      // The canvas reaches MARGIN px past the headline on every side so the star's glow is never cut off.
-      cv.width = Math.round((hr.width + MARGIN * 2) * dpr); cv.height = Math.round((hr.height + MARGIN * 2) * dpr);
-      cv.style.width = `${hr.width + MARGIN * 2}px`; cv.style.height = `${hr.height + MARGIN * 2}px`;
-      cv.style.left = `${-MARGIN}px`; cv.style.top = `${-MARGIN}px`;
-      const W = Math.ceil(tr.width), H = Math.ceil(tr.height);
-      letters = [];
-      if (tops.size > 1 || W < 20 || H < 10) return; // wrapped headline: no star
-      const off = document.createElement("canvas");
-      off.width = W; off.height = H;
-      const ctx = off.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return;
-      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
-      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      const m = ctx.measureText(text);
-      const asc = m.fontBoundingBoxAscent || m.actualBoundingBoxAscent, desc = m.fontBoundingBoxDescent || m.actualBoundingBoxDescent;
-      ctx.setTransform(W / Math.max(1, m.width), 0, 0, 1, 0, 0);
-      ctx.fillText(text, 0, (H - (asc + desc)) / 2 + asc);
-      const px = ctx.getImageData(0, 0, W, H).data, mask = new Uint8Array(W * H);
-      for (let k = 0; k < W * H; k++) mask[k] = px[k * 4 + 3] > 110 ? 1 : 0;
-      fs = parseFloat(cs.fontSize);
-      const ox = tr.left - hr.left + MARGIN, oy = tr.top - hr.top + MARGIN;
-      const minLen = fs * 0.6; // skip tiny pieces such as the dot on an i
-      letters = letterOutlines(mask, W, H)
-        .map((c) => c.map((p) => ({ x: p.x + ox, y: p.y + oy })))
-        .filter((c) => c.length * 2 > minLen)
-        .map((c) => {
-          // Extra smoothing so the star glides rather than steps.
-          return c.map((_, k) => {
-            let ax = 0, ay = 0;
-            for (let q = -4; q <= 4; q++) { const p = c[(k + q + c.length) % c.length]; ax += p.x; ay += p.y; }
-            return { x: ax / 9, y: ay / 9 };
-          });
-        });
-    };
-
-    // Timeline: each letter fades in, is traced once from start to end, fades out, short pause, next letter.
-    const FADE = 450, PAUSE = 350;
-    let li = 0, t0 = 0, pathLen: number[] = [];
-    const prep = () => {
-      const c = letters[li];
-      pathLen = [0];
-      for (let k = 1; k < c.length; k++) pathLen.push(pathLen[k - 1] + Math.hypot(c[k].x - c[k - 1].x, c[k].y - c[k - 1].y));
-    };
-    const at = (c: Pt[], d: number) => {
-      let lo = 0, hi = pathLen.length - 1;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (pathLen[mid] < d) lo = mid + 1; else hi = mid; }
-      const k = Math.max(1, lo), a = c[k - 1], b = c[k], seg = pathLen[k] - pathLen[k - 1] || 1, t = (d - pathLen[k - 1]) / seg;
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-    };
-    const drawStar = (x: number, y: number, r: number, alpha: number, spin: number) => {
-      if (!g) return;
-      g.save();
-      g.globalAlpha = alpha;
-      const glow = g.createRadialGradient(x, y, 0, x, y, r * 3.2);
-      glow.addColorStop(0, "rgba(255, 244, 214, .9)");
-      glow.addColorStop(0.35, "rgba(240, 196, 110, .35)");
-      glow.addColorStop(1, "rgba(240, 196, 110, 0)");
-      g.fillStyle = glow;
-      g.beginPath(); g.arc(x, y, r * 3.2, 0, Math.PI * 2); g.fill();
-      g.translate(x, y); g.rotate(spin);
-      g.fillStyle = "#fff8e6";
-      g.beginPath();
-      for (let k = 0; k < 8; k++) {
-        const a = (k * Math.PI) / 4, rr = k % 2 === 0 ? r : r * 0.28;
-        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-      }
-      g.closePath(); g.fill();
-      g.restore();
-    };
-    const frame = (now: number) => {
-      if (stop) return;
-      raf = requestAnimationFrame(frame);
-      if (!g || !visible || !letters.length) { t0 = 0; return; }
-      if (!t0) { t0 = now; prep(); }
-      const c = letters[li % letters.length];
-      const total = pathLen[pathLen.length - 1] || 1;
-      const trace = Math.max(1800, Math.min(4200, (total / fs) * 520)); // slow and steady: ~2–4 s a letter
-      const e = now - t0;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, cv.width, cv.height);
-      if (e > trace + FADE * 2 + PAUSE) { li = (li + 1) % letters.length; t0 = now; prep(); return; }
-      const u = Math.min(1, Math.max(0, (e - FADE * 0.5) / trace));
-      const eased = 0.5 - Math.cos(u * Math.PI) / 2;
-      const d = eased * total;
-      const alpha = e < FADE ? e / FADE : e > trace + FADE ? Math.max(0, 1 - (e - trace - FADE) / FADE) : 1;
-      // Fading gold trail behind the star along the letter.
-      const tail = Math.min(d, fs * 1.6);
-      if (tail > 1) {
-        g.lineCap = "round"; g.lineJoin = "round";
-        const N = 24;
-        for (let k = 0; k < N; k++) {
-          const a = at(c, d - tail + (tail * k) / N), b = at(c, d - tail + (tail * (k + 1)) / N);
-          g.strokeStyle = `rgba(232, 184, 92, ${(alpha * 0.55 * (k + 1)) / N})`;
-          g.lineWidth = Math.max(1.2, fs * 0.035) * (0.4 + (0.6 * (k + 1)) / N);
-          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
-        }
-      }
-      const p = at(c, d);
-      drawStar(p.x, p.y, Math.max(5, Math.min(11, fs * 0.13)), alpha, now / 1400);
-    };
-    const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting && !document.hidden; }, { threshold: 0 });
-    io.observe(el);
-    const onVis = () => { visible = !document.hidden; };
-    document.addEventListener("visibilitychange", onVis);
-    let rt: ReturnType<typeof setTimeout> | undefined;
-    const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { build(); t0 = 0; li = li % Math.max(1, letters.length); }, 150); });
-    (async () => {
-      try { await document.fonts?.ready; } catch { /* ignore */ }
-      await new Promise((r) => setTimeout(r, 400)); // let the headline settle at its fitted size
-      if (stop) return;
-      build();
-      ro.observe(host);
-      raf = requestAnimationFrame(frame);
-    })();
-    return () => {
-      stop = true; cancelAnimationFrame(raf); clearTimeout(rt); io.disconnect(); ro.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
-      cv.remove();
-    };
-  }, [h1, key]);
+// Soft gold-and-white stars twinkling across the top of the page, behind the headline. Fixed spots (so they never
+// land on top of each other or move between visits), each with its own size, pace and delay.
+const STARS: [number, number, number, number, number][] = [
+  // left %, top %, size px, twinkle seconds, delay seconds
+  [4, 18, 10, 4.6, 0.0], [11, 62, 7, 5.4, 1.2], [17, 8, 6, 3.8, 2.6], [23, 82, 9, 6.0, 0.6], [29, 34, 5, 4.2, 3.1],
+  [36, 92, 6, 5.0, 1.8], [41, 6, 8, 4.4, 0.3], [47, 70, 5, 5.8, 2.2], [53, 14, 11, 6.4, 1.0], [58, 88, 7, 4.0, 3.4],
+  [64, 4, 6, 5.2, 0.8], [70, 58, 9, 4.8, 2.9], [76, 20, 5, 3.6, 1.5], [82, 86, 8, 6.2, 0.2], [88, 40, 6, 4.4, 2.4],
+  [93, 10, 10, 5.6, 1.1], [97, 72, 6, 4.0, 3.0], [8, 44, 5, 5.0, 2.0], [33, 52, 4, 4.6, 0.9], [67, 36, 4, 5.4, 3.6],
+];
+function StarField() {
+  return (
+    <div aria-hidden="true" className="star-field pointer-events-none absolute inset-x-0 -top-4 bottom-0 -z-10">
+      {STARS.map(([l, t, sz, dur, d], k) => (
+        <svg key={k} viewBox="0 0 24 24" className="glow-star" style={{ left: `${l}%`, top: `${t}%`, width: sz * 2, height: sz * 2, animationDuration: `${dur}s`, animationDelay: `${d}s` }}>
+          <path d="M12 1 L13.6 10.4 L23 12 L13.6 13.6 L12 23 L10.4 13.6 L1 12 L10.4 10.4 Z" fill="currentColor" />
+        </svg>
+      ))}
+    </div>
+  );
 }
 
 // The headline sits on one line and is sized to fill the width (phones, tablets and laptops), up to 88px.
@@ -292,10 +118,10 @@ export function Hero() {
   const season = useSeason();
   const message = seasonMessage(shop.artist, season);
   const { box: fitBox, title: fitTitle } = useFitOneLine(`${title} ${accent}`);
-  useStarTrace(fitTitle, `${title} ${accent}`);
 
   return (
     <section aria-labelledby="hero-title" className="relative mx-auto max-w-[1180px] pt-10 pb-6 text-center sm:pt-16 md:pb-8">
+      <StarField />
       <div ref={fitBox} className="relative mx-auto w-full">
         {message && <p className="season-message mb-4">{message}</p>}
         <h1 ref={fitTitle} id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">

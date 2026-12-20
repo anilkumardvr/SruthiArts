@@ -544,8 +544,18 @@ html[data-logo-font]:not([data-logo-font="italiana"]) .wordmark-strong { -webkit
   .auction-ribbon { top: 16px; right: -50px; width: 150px; padding: 2px 0; font-size: 7.5px; letter-spacing: 0.14em; }
 }
 
-/* The star that traces the headline letters (see useStarTrace) draws on this canvas. */
-.trace-canvas { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
+/* Twinkling stars across the top of the page (StarField). */
+.glow-star {
+  position: absolute; translate: -50% -50%; color: #f3cf7a; opacity: .15; scale: .7;
+  filter: drop-shadow(0 0 3px rgba(255, 246, 220, .95)) drop-shadow(0 0 8px rgba(243, 207, 122, .7));
+  animation: star-glow 5s ease-in-out infinite both;
+}
+.glow-star:nth-child(3n) { color: #fff7e3; }
+@keyframes star-glow {
+  0%, 100% { opacity: .15; scale: .7; rotate: 0deg; }
+  50% { opacity: .95; scale: 1; rotate: 45deg; }
+}
+@media (prefers-reduced-motion: reduce) { .glow-star { animation: none; opacity: .5; scale: 1; } }
 
 /* Nothing decorative (like the headline star's glow) may make the page scroll sideways. clip keeps the sticky header working. */
 html, body { overflow-x: clip; }
