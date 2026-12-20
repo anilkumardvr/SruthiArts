@@ -8,8 +8,8 @@
   "alt": "Wedding",
   "description": "Wedding",
   "price": 100,
-  "quantity": 1,
-  "status": "available",
+  "quantity": 0,
+  "status": "sold",
   "date": "2026-12-14T18:48:46",
   "auction": {
     "start": 100,
