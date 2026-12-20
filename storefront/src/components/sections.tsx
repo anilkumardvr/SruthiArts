@@ -85,29 +85,42 @@ function StarField() {
   );
 }
 
-// The headline sits on one line and is sized to fill the width (phones, tablets and laptops), up to 88px.
-// It measures the real text, so it still fits if the headline is changed in the Studio.
-function useFitOneLine(key: string) {
-  const box = React.useRef<HTMLDivElement>(null);
-  const title = React.useRef<HTMLHeadingElement>(null);
-  React.useLayoutEffect(() => {
-    const b = box.current, h = title.current;
-    if (!b || !h) return;
-    const fit = () => {
-      h.style.whiteSpace = "nowrap";
-      h.style.fontSize = "100px";
-      const per = h.scrollWidth / 100; // headline width per px of font size
-      const size = Math.min(88, Math.max(20, (b.clientWidth * 0.98) / per));
-      h.style.fontSize = `${size}px`;
-      if (h.scrollWidth > b.clientWidth + 1) { h.style.whiteSpace = ""; } // a very long headline: let it wrap instead
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(b);
-    document.fonts?.ready.then(fit).catch(() => {});
-    return () => ro.disconnect();
-  }, [key]);
-  return { box, title };
+// Headline words rise in one by one.
+// Little paint-drop sprites that play peekaboo from behind some of the headline words.
+type Peek = { side: "top" | "right"; color: string; delay: number; at?: string };
+const PEEKS: Record<number, Peek> = {
+  0: { side: "top", color: "#e0789c", delay: 1.6, at: "30%" },
+  2: { side: "right", color: "#a8dcc5", delay: 4.2 },
+  3: { side: "top", color: "#f8dc8a", delay: 6.6, at: "58%" },
+  4: { side: "right", color: "#c9b6ea", delay: 9.0 },
+  1: { side: "top", color: "#a9d3f0", delay: 11.4, at: "62%" },
+};
+function PaintSprite({ color }: { color: string }) {
+  return (
+    <svg viewBox="0 0 40 44" className="sprite-body" aria-hidden="true">
+      <path d="M20 3 C24 10 34 17 34 27 A14 14 0 0 1 6 27 C6 17 16 10 20 3 Z" fill={color} stroke="#3b1d2c" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M13 17 q3 -5 7 -7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".75" />
+      <g className="sprite-eyes"><ellipse cx="15" cy="25" rx="2.2" ry="2.8" fill="#3b1d2c" /><ellipse cx="25" cy="25" rx="2.2" ry="2.8" fill="#3b1d2c" />
+        <circle cx="15.8" cy="24" r=".8" fill="#fff" /><circle cx="25.8" cy="24" r=".8" fill="#fff" /></g>
+      <circle cx="11.5" cy="30" r="2.4" fill="#e0789c" opacity=".5" /><circle cx="28.5" cy="30" r="2.4" fill="#e0789c" opacity=".5" />
+      <path d="M18 30 q2 2 4 0" fill="none" stroke="#3b1d2c" strokeWidth="1.3" strokeLinecap="round" />
+      <ellipse cx="7.5" cy="33" rx="3.4" ry="2.8" fill={color} stroke="#3b1d2c" strokeWidth="1.3" />
+      <ellipse cx="32.5" cy="33" rx="3.4" ry="2.8" fill={color} stroke="#3b1d2c" strokeWidth="1.3" />
+    </svg>
+  );
+}
+function PeekABoo({ p }: { p: Peek }) {
+  return (
+    <span aria-hidden="true" className={`peek peek-${p.side}`} style={{ "--pd": `${p.delay}s`, ...(p.at ? { left: p.at } : {}) } as React.CSSProperties}>
+      <span className="peek-sprite"><PaintSprite color={p.color} /></span>
+    </span>
+  );
+}
+
+function Rise({ words, start }: { words: string; start: number }) {
+  if (reduceMotion()) return <>{words}</>;
+  const list = words.trim().split(/\s+/);
+  return <>{list.map((w, i) => <React.Fragment key={i}><span className="rise-word relative" style={{ "--d": start + i } as React.CSSProperties}>{w}{PEEKS[start + i] && <PeekABoo p={PEEKS[start + i]} />}</span>{i < list.length - 1 ? " " : ""}</React.Fragment>)}</>;
 }
 
 export function Hero() {
@@ -117,17 +130,16 @@ export function Hero() {
   const accent = text(hero.titleAccent, DEFAULT_PAGES.hero.titleAccent);
   const season = useSeason();
   const message = seasonMessage(shop.artist, season);
-  const { box: fitBox, title: fitTitle } = useFitOneLine(`${title} ${accent}`);
 
   return (
     <section aria-labelledby="hero-title" className="relative mx-auto max-w-[1180px] pt-10 pb-6 text-center sm:pt-16 md:pb-8">
       <StarField />
-      <div ref={fitBox} className="relative mx-auto w-full">
+      <div className="mx-auto max-w-[46rem]">
         {message && <p className="season-message mb-4">{message}</p>}
-        <h1 ref={fitTitle} id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
-          {title} <em className="text-primary not-italic">{accent}</em>
+        <h1 id="hero-title" className="text-[clamp(2.4rem,6vw+.25rem,4.2rem)] leading-[1.05]">
+          <Rise words={title} start={0} /> <em className="text-primary italic"><Rise words={accent} start={title.split(/\s+/).length} /></em>
         </h1>
-        <p className="text-muted-foreground mx-auto mt-4 max-w-none text-justify text-[1.05rem] leading-relaxed [text-align-last:center] sm:text-lg md:text-center md:[text-align-last:auto] md:text-xl lg:text-[1.3rem]">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
+        <p className="text-muted-foreground mx-auto mt-5 max-w-[34rem] text-lg leading-relaxed">{text(hero.intro, DEFAULT_PAGES.hero.intro)}</p>
       </div>
     </section>
   );
