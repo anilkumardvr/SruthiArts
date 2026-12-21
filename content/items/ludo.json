@@ -14,5 +14,11 @@
   "quantity": 1,
   "images": [
     "images/paintings/ludo-muepfo5x.jpg"
-  ]
+  ],
+  "parcel": {
+    "weight": 1200,
+    "l": 35,
+    "w": 35,
+    "h": 5
+  }
 }
