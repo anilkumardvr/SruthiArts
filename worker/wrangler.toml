@@ -32,6 +32,7 @@ SQUARE_ENV = "production"
 SQUARE_WEBHOOK_URL = "https://sruthiarts-checkout.anilkumardvr.workers.dev/api/square/webhook"
 SQUARE_APP_ID = "sq0idp-IHQSPNFBFck1zx2BH2N1Jg"   # public (production); sandbox was sandbox-sq0idb-Mvzw7o7pddEdKRoPAEoElQ
 SQUARE_LOCATION_ID = "L16K5YJZ1KBZR"   # production "SruthiArts (Main)", 1009-350 Queens Quay W; sandbox was LHSB7S645JBK7
+CHITCHATS_CLIENT_ID = "833174"   # public; the access token is the secret CHITCHATS_TOKEN (Cloudflare dashboard)
 # PAYPAL_CLIENT_ID = ""         # public; set here or in the dashboard
 # GITHUB_OAUTH_CLIENT_ID = ""   # public; optional one-click admin login
 
