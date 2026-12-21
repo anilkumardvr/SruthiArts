@@ -448,7 +448,7 @@ function rateOptions(rates) {
   }
   out.sort((a, b) => a.price - b.price);
   const seen = new Set();
-  return out.filter((o) => (seen.has(o.label) ? false : (seen.add(o.label), true))).slice(0, 3);
+  return out.filter((o) => (seen.has(o.label) ? false : (seen.add(o.label), true))).slice(0, 1); // only the cheapest service is offered
 }
 // A short fingerprint of what was quoted (pieces, quantities, destination), so a quote can't be reused for a
 // heavier cart or a farther address.
@@ -483,7 +483,7 @@ async function shippingQuote(env, request) {
   const wanted = readWanted(body);
   const sig = await quoteSig(wanted, delivery);
   // Same cart and address within the hour: reuse the quote (no new Chit Chats call).
-  const cached = await env.ORDERS.get(`shipsig:${sig}`, "json");
+  const cached = await env.ORDERS.get(`shipsig1:${sig}`, "json");
   if (cached && cached.id && cached.options) return json({ id: cached.id, options: cached.options });
   // At most 30 fresh quotes an hour from one connection (each one is a Chit Chats call).
   const ip = request.headers.get("cf-connecting-ip") || "local";
@@ -535,7 +535,7 @@ async function shippingQuote(env, request) {
   const id = crypto.randomUUID();
   const rec = { id, sig, options, box, at: Date.now() };
   await env.ORDERS.put(`shipq:${id}`, JSON.stringify(rec), { expirationTtl: 3 * 3600 });
-  await env.ORDERS.put(`shipsig:${sig}`, JSON.stringify({ id, options }), { expirationTtl: 3600 });
+  await env.ORDERS.put(`shipsig1:${sig}`, JSON.stringify({ id, options }), { expirationTtl: 3600 });
   return json({ id, options });
 }
 // The live price the buyer chose, if the quote is still valid for this exact cart and address; else null.

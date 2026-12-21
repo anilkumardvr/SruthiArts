@@ -265,6 +265,18 @@ function DeliveryOptions() {
   if (shipQuote.status === "loading") {
     return <p role="status" className="text-muted-foreground bg-muted/60 rounded-2xl px-4 py-3 text-sm">Getting today's delivery prices for your address…</p>;
   }
+  if (shipQuote.options.length === 1) {
+    const o = shipQuote.options[0];
+    return (
+      <div className="flex items-start gap-3 rounded-2xl border p-3.5 text-sm">
+        <span className="grid flex-1 gap-0.5">
+          <span className="font-medium">Delivery · {o.label}</span>
+          {(o.days || o.tracked) && <span className="text-muted-foreground text-[13px]">{[o.days, o.tracked].filter(Boolean).join(" · ")}</span>}
+        </span>
+        <b className="font-medium tabular-nums">{money(o.price)}</b>
+      </div>
+    );
+  }
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-2 text-sm font-medium">Delivery option</legend>
