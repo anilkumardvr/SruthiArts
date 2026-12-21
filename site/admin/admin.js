@@ -683,6 +683,20 @@
             el("label", { class: "field" }, el("span", { text: label }),
               el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: String(def), value: d._ship[k], id: `ship-${k}`, oninput: (e) => { d._ship[k] = e.target.value; } })))),
         el("small", { text: "Leave a box empty to use the shop's default (shown greyed out). Use 0 for free delivery. When a buyer orders several items, they pay the highest delivery cost among them." }));
+      // Packed weight and box size: used to get live Chit Chats delivery prices at checkout. Without them, the
+      // delivery costs above are charged.
+      const pc = (d._parcel = d._parcel || { weight: (d.parcel && d.parcel.weight) || "", l: (d.parcel && d.parcel.l) || "", w: (d.parcel && d.parcel.w) || "", h: (d.parcel && d.parcel.h) || "", hs: d.hsCode || "" });
+      const pIn = (k, ph, extra = {}) => el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: ph, value: pc[k], id: `parcel-${k}`, oninput: (e) => { pc[k] = e.target.value; }, ...extra });
+      const parcelFields = el("div", { class: "field" },
+        el("span", { text: "Packed for shipping (for live delivery prices)" }),
+        el("div", { class: "fees fees4" },
+          el("label", { class: "field" }, el("span", { text: "Weight (g)" }), pIn("weight", "e.g. 1200")),
+          el("label", { class: "field" }, el("span", { text: "Length (cm)" }), pIn("l", "35")),
+          el("label", { class: "field" }, el("span", { text: "Width (cm)" }), pIn("w", "35")),
+          el("label", { class: "field" }, el("span", { text: "Depth (cm)" }), pIn("h", "5"))),
+        el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
+          el("input", { type: "text", placeholder: "Leave empty to use the usual code for this category", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
+        el("small", { text: "Weigh and measure the piece as you'd pack it. With these filled in, buyers see today's Chit Chats prices at checkout; without them, the delivery costs above are used." }));
       const catChips = el("div", { class: "cat-chips" }, cats().map((c) => el("button", { type: "button", class: "chip", "aria-pressed": String(d.category === c.id), onclick: (e) => { d.category = c.id; [...catChips.children].forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); } }, c.label)));
       renderMedia();
       body.replaceChildren(
@@ -696,6 +710,7 @@
             el("label", { class: "field" }, el("span", { text: `Price (${S.settings.currency || "CAD"})` }), bind("price", { type: "number", inputmode: "decimal", min: 0, step: "1", placeholder: "249" })),
             el("div", { class: "field" }, el("span", { text: "Quantity" }), el("div", { class: "stepper" }, el("button", { type: "button", "aria-label": "One fewer", onclick: () => qBump(-1) }, "−"), qOut, el("button", { type: "button", "aria-label": "One more", onclick: () => qBump(1) }, "+")))), priceRow),
           shipFields,
+          parcelFields,
           el("label", { class: "field" }, el("span", { text: "Medium (optional)" }), bind("medium", { type: "text", list: "mediums", placeholder: "e.g. Acrylic on canvas, Vinyl" }),
             el("datalist", { id: "mediums" }, MEDIUMS.map((m) => el("option", { value: m })))),
           el("div", { class: "row2" },
@@ -738,6 +753,17 @@
         if (!Number.isFinite(n) || n < 0) return toast(`${label} delivery cost must be 0 or more, or empty.`, "err");
         ship[k] = Math.round(n * 100) / 100;
       }
+      // Packed weight and size: all four, or none.
+      const pv = {};
+      const pcr = d._parcel || {};
+      const pFilled = ["weight", "l", "w", "h"].filter((k) => String(pcr[k] ?? "").trim() !== "");
+      if (pFilled.length && pFilled.length < 4) return toast("For live delivery prices, fill in the weight and all three sizes (or leave all four empty).", "err");
+      for (const k of pFilled) {
+        const n = Number(pcr[k]);
+        if (!Number.isFinite(n) || n <= 0) return toast("Packed weight and sizes must be numbers above 0.", "err");
+        pv[k] = Math.round(n * 10) / 10;
+      }
+      const hsCode = String(pcr.hs || "").trim().replace(/[^\d.]/g, "").slice(0, 14);
       const prog = document.getElementById("progress"); const bar = prog && prog.firstChild;
       const setP = (p) => { if (prog) { prog.hidden = false; bar.style.width = `${p}%`; } };
       shareBtn.disabled = true;
@@ -764,6 +790,8 @@
         };
         if (auction) item.auction = auction; else delete item.auction; // switched off on edit: back to a fixed price
         if (Object.keys(ship).length) item.shipping = ship; else delete item.shipping;
+        if (Object.keys(pv).length) item.parcel = pv; else delete item.parcel;
+        if (hsCode) item.hsCode = hsCode; else delete item.hsCode;
         for (const k of ["medium", "width", "height"]) if (item[k] === undefined) delete item[k]; // cleared on edit: remove it
         const path = `content/items/${id}.json`;
         const r = await putJson(path, item, `Admin: ${editing ? "update" : "add"} ${id}`, editing ? (await getJson(path)).sha : undefined);
@@ -936,7 +964,7 @@
       isPaid(o) ? payerBlock(o) : null,
       el("dl", { class: "omoney" },
         o.subtotal !== undefined ? el("div", {}, el("dt", { text: "Items" }), el("dd", { text: orderMoney(o.subtotal, o.currency) })) : null,
-        o.shipping ? el("div", {}, el("dt", { text: "Delivery" }), el("dd", { text: orderMoney(o.shipping, o.currency) })) : null,
+        o.shipping ? el("div", {}, el("dt", { text: o.delivery && o.delivery.service ? `Delivery: ${o.delivery.service}` : "Delivery" }), el("dd", { text: orderMoney(o.shipping, o.currency) })) : null,
         Number(o.tax) > 0 ? el("div", {}, el("dt", { text: o.taxLabel || "GST/HST" }), el("dd", { text: orderMoney(o.tax, o.currency) })) : null,
         el("div", { class: "paid" }, el("dt", { text: isAwaiting(o) ? "To pay" : o.status === "cancelled" && o.payment === "paypalme" ? "Total" : "Paid" }), el("dd", { text: orderMoney(o.amount, o.currency) }))),
       o.test ? el("p", { class: "warn", text: "TEST ORDER (Square sandbox): no real money was paid. Don't ship it — cancel it to put the piece back on sale." }) : null,

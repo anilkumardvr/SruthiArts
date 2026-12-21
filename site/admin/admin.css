@@ -384,13 +384,14 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--r
 .prow-top .pill { margin-left: auto; }
 .pgroup address { font-style: normal; font-size: .9rem; user-select: all; }
 .fees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.fees.fees4 { grid-template-columns: repeat(4, 1fr); }
 .switch { display: flex; align-items: center; gap: 10px; font-size: .92rem; cursor: pointer; }
 .switch input { width: 20px; height: 20px; accent-color: var(--berry); }
 .field[hidden] { display: none; }
 @media (max-width: 520px) {
   .ostats { grid-template-columns: repeat(2, 1fr); }
   .ogrid { grid-template-columns: 1fr; }
-  .fees { grid-template-columns: 1fr 1fr; }
+  .fees, .fees.fees4 { grid-template-columns: 1fr 1fr; }
 }
 .method-pick { display: grid; gap: 8px; }
 .radio-card { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 12px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color .2s, background .2s; }

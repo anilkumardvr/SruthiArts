@@ -34,10 +34,11 @@ function TestBanner({ children }: { children: React.ReactNode }) {
 // Subtotal + delivery (the highest delivery cost among the items) + GST/HST for Canadian addresses.
 // The checkout server works out the same numbers; this is what the buyer sees before paying.
 function useTotals() {
-  const { shop, subtotal, buyer, lines } = useStore();
-  const fee = feeFor(shop.artist, buyer, lines.map((c) => c.p));
+  const { shop, subtotal, buyer, lines, shipOption, shipQuote } = useStore();
+  // A live Chit Chats price when the buyer has one; otherwise the manual fee set in the Studio.
+  const fee = shipOption ? shipOption.price : feeFor(shop.artist, buyer, lines.map((c) => c.p));
   const tax = taxFor(shop.artist, buyer, subtotal + fee);
-  return { fee, tax, total: Math.round((subtotal + fee + tax.amount) * 100) / 100 };
+  return { fee, tax, total: Math.round((subtotal + fee + tax.amount) * 100) / 100, pending: shipQuote.status === "loading" };
 }
 
 function Totals({ withFee }: { withFee: boolean }) {
@@ -51,17 +52,17 @@ function Totals({ withFee }: { withFee: boolean }) {
       <div className={row}><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{money(subtotal)}</dd></div>
       <div className={row}>
         <dt className="text-muted-foreground">{buyer.method === "pickup" && withFee ? "Pickup" : "Delivery"}</dt>
-        <dd className="tabular-nums">{withFee ? (fee > 0 ? money(fee) : "Free") : "Next step"}</dd>
+        <dd className="tabular-nums">{withFee ? (t.pending ? "Calculating…" : fee > 0 ? money(fee) : "Free") : "Next step"}</dd>
       </div>
       {taxOn && (
         <div className={row}>
           <dt className="text-muted-foreground">{withFee && t.tax.label ? t.tax.label : "GST/HST"}</dt>
-          <dd className="tabular-nums">{withFee ? (t.tax.amount > 0 ? money(t.tax.amount) : "None (outside Canada)") : "Next step"}</dd>
+          <dd className="tabular-nums">{withFee ? (t.pending ? "Calculating…" : t.tax.amount > 0 ? money(t.tax.amount) : "None (outside Canada)") : "Next step"}</dd>
         </div>
       )}
       <Separator className="my-2" />
-      <div className={cn(row, "text-base font-semibold")}><dt>Total</dt><dd className="tabular-nums">{money(withFee ? t.total : subtotal)} {currency}</dd></div>
-      {approx(withFee ? t.total : subtotal) && (
+      <div className={cn(row, "text-base font-semibold")}><dt>Total</dt><dd className="tabular-nums">{withFee && t.pending ? "Calculating…" : `${money(withFee ? t.total : subtotal)} ${currency}`}</dd></div>
+      {!(withFee && t.pending) && approx(withFee ? t.total : subtotal) && (
         <p className="text-muted-foreground text-right text-xs">{approx(withFee ? t.total : subtotal)}. You pay in {currency}; your bank converts it at its own rate.</p>
       )}
     </dl>
@@ -248,7 +249,7 @@ function DetailsView() {
         </span>
       </label>
 
-      <Totals withFee />
+      <Totals withFee={buyer.method === "pickup"} />
       {err && <p role="alert" className="text-destructive bg-destructive/5 rounded-xl px-3.5 py-2.5 text-sm">{err[1]}</p>}
       <Button type="submit" size="lg" className="w-full">Continue to payment</Button>
     </form>
@@ -256,6 +257,33 @@ function DetailsView() {
 }
 
 // ---------- Step 3: payment ----------
+// Live delivery prices from Chit Chats for this address (cheapest picked first). Nothing shows when there are no
+// live prices; the manual delivery fee is used then.
+function DeliveryOptions() {
+  const { money, buyer, shipQuote, chooseShip } = useStore();
+  if (buyer.method !== "ship" || shipQuote.status === "idle" || shipQuote.status === "none") return null;
+  if (shipQuote.status === "loading") {
+    return <p role="status" className="text-muted-foreground bg-muted/60 rounded-2xl px-4 py-3 text-sm">Getting today's delivery prices for your address…</p>;
+  }
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="mb-2 text-sm font-medium">Delivery option</legend>
+      <RadioGroup value={shipQuote.chosen} onValueChange={chooseShip} className="grid gap-2">
+        {shipQuote.options.map((o) => (
+          <Label key={o.id} htmlFor={`ship-${o.id}`} className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 font-normal transition-colors", shipQuote.chosen === o.id ? "border-primary bg-secondary/60" : "hover:bg-muted/50")}>
+            <RadioGroupItem id={`ship-${o.id}`} value={o.id} className="mt-0.5" />
+            <span className="grid flex-1 gap-0.5">
+              <span className="font-medium">{o.label}</span>
+              {(o.days || o.tracked) && <span className="text-muted-foreground text-[13px]">{[o.days, o.tracked].filter(Boolean).join(" · ")}</span>}
+            </span>
+            <b className="font-medium tabular-nums">{money(o.price)}</b>
+          </Label>
+        ))}
+      </RadioGroup>
+    </fieldset>
+  );
+}
+
 function Recap() {
   const { shop, money, buyer, lines, count, setCartStep } = useStore();
   return (
@@ -281,6 +309,7 @@ function Recap() {
           </ul>
         </CardContent>
       </Card>
+      <DeliveryOptions />
     </div>
   );
 }
@@ -293,7 +322,7 @@ function Status({ msg }: { msg: { text: string; error?: boolean } | null }) {
 // sends the exact total from their bank.
 function PayMeView({ onDone, compact = false }: { onDone: (d: Done) => void; compact?: boolean }) {
   const payWith = "etransfer";
-  const { shop, money, buyer, lines, currency } = useStore();
+  const { shop, money, buyer, lines, currency, shipPayload } = useStore();
   const a = shop.artist;
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
@@ -301,7 +330,7 @@ function PayMeView({ onDone, compact = false }: { onDone: (d: Done) => void; com
   const place = async () => {
     setBusy(true); setMsg({ text: "Saving your order…" });
     try {
-      const r = await postJson<OrderResult>(api(a, "/api/requests"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), payWith });
+      const r = await postJson<OrderResult>(api(a, "/api/requests"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), payWith, ...shipPayload() });
       onDone({ kind: "saved", r });
     } catch (e) {
       setBusy(false); setMsg({ text: (e as Error).message, error: true });
@@ -353,7 +382,7 @@ function loadSquare(env: "sandbox" | "production") {
 }
 
 function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d: Done) => void }) {
-  const { shop, money, buyer, lines, currency } = useStore();
+  const { shop, money, buyer, lines, currency, shipPayload } = useStore();
   const a = shop.artist;
   const { total } = useTotals();
   const [state, setState] = React.useState<"loading" | "ready" | "busy" | "failed">("loading");
@@ -408,7 +437,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
         return;
       }
       setMsg({ text: "Taking payment…" });
-      const r = await postJson<OrderResult>(api(a, "/api/square/pay"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), sourceId: t.token, method: kind });
+      const r = await postJson<OrderResult>(api(a, "/api/square/pay"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), sourceId: t.token, method: kind, ...shipPayload() });
       onDone({ kind: "paid", r });
     } catch (e) {
       setState("ready"); setMsg({ text: (e as Error).message, error: true });
@@ -419,7 +448,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
   const hosted = async () => {
     setState("busy"); setMsg({ text: "Opening Square's secure page…" });
     try {
-      const r = await postJson<{ url: string; number: string; token: string }>(api(a, "/api/square/checkout"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer) });
+      const r = await postJson<{ url: string; number: string; token: string }>(api(a, "/api/square/checkout"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), ...shipPayload() });
       try { sessionStorage.setItem(SQUARE_PENDING, JSON.stringify({ n: r.number, t: r.token })); } catch { /* private mode */ }
       window.location.assign(r.url);
     } catch (e) { setState("failed"); setMsg({ text: (e as Error).message, error: true }); }
@@ -468,8 +497,18 @@ function PayStep({ onDone }: { onDone: (d: Done) => void }) {
   if (etransferFor(a, buyer)) methods.push("etransfer");
   const [choice, setChoice] = React.useState<Method>(methods[0] || "square");
   const ig = igHandle(a);
+  const { total, pending } = useTotals();
+  // Apple Pay and Google Pay show the amount, so the Square form restarts when the delivery choice changes it.
   const view = (m: Method, compact = false) =>
-    m === "square" ? <SquareView key="sq" compact={compact} onDone={onDone} /> : <PayMeView key="et" onDone={onDone} compact={compact} />;
+    m === "square" ? <SquareView key={`sq-${total}`} compact={compact} onDone={onDone} /> : <PayMeView key="et" onDone={onDone} compact={compact} />;
+  if (pending) {
+    return (
+      <div className="space-y-4">
+        <Recap />
+        <Totals withFee />
+      </div>
+    );
+  }
   if (!methods.length) {
     return (
       <div className="space-y-4">

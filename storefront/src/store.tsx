@@ -2,7 +2,7 @@ import * as React from "react";
 import { track } from "@/lib/track";
 
 import { type DisplayCurrency, useVisitorCurrency } from "@/lib/currency";
-import { type Buyer, type Painting, type Shop, cartOn as cartOnFor, emptyBuyer, fetchStock, forgetBuyer, isAuction, loadSavedBuyer, makeMoney, mergeStock, saveBuyer, stockOf } from "@/lib/shop";
+import { type Buyer, type Painting, type Shop, api, cartOn as cartOnFor, deliveryPayload, emptyBuyer, fetchStock, forgetBuyer, isAuction, loadSavedBuyer, makeMoney, mergeStock, saveBuyer, stockOf, validateBuyer } from "@/lib/shop";
 
 // The cart lives in this browser only (localStorage). Prices, stock and delivery fees are checked again by the
 // checkout server, so nothing here decides what a buyer pays.
@@ -10,6 +10,10 @@ const CART_KEY = "sruthiarts.cart";
 type CartItem = { id: string; qty: number };
 export type CartLine = CartItem & { p: Painting };
 export type CartStep = "cart" | "details" | "pay" | "done";
+// Live delivery prices (Chit Chats) for the cart and address, fetched when the buyer reaches Payment.
+// "none": no live prices (not set up, a piece has no weight yet, or Chit Chats didn't answer) → the manual fees.
+export type ShipOption = { id: string; label: string; days: string; tracked?: string; price: number };
+export type ShipQuote = { key: string; status: "idle" | "loading" | "ready" | "none"; id?: string; options: ShipOption[]; chosen?: string };
 
 function loadCart(): CartItem[] {
   try {
@@ -61,6 +65,10 @@ type Store = {
   rememberBuyer: () => void;    // after an order: save (or forget) the details, clear the note
   forgetSavedBuyer: () => void;
   applyStock: (stock?: { id: string; left: number }[]) => void;
+  shipQuote: ShipQuote;
+  chooseShip: (id: string) => void;
+  shipOption: ShipOption | null;               // the live option being charged, if any
+  shipPayload: () => { ship?: { quote: string; option: string } };
 };
 
 const StoreContext = React.createContext<Store | null>(null);
@@ -229,6 +237,38 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
     }));
   }, [setPaintings]);
 
+  const [shipQuote, setShipQuote] = React.useState<ShipQuote>({ key: "", status: "idle", options: [] });
+  const shipKey = cartStep === "pay" && buyer.method === "ship" && lines.length && !validateBuyer(buyer)
+    ? JSON.stringify([lines.map((c) => [c.id, c.qty]), buyer.country, buyer.region, buyer.postal.replace(/\s/g, "").toUpperCase(), buyer.city.trim().toLowerCase(), buyer.line1.trim(), buyer.line2.trim()])
+    : "";
+  React.useEffect(() => {
+    if (!shipKey || shipKey === shipQuote.key) return;
+    let alive = true;
+    setShipQuote({ key: shipKey, status: "loading", options: [] });
+    (async () => {
+      try {
+        const res = await fetch(api(shop.artist, "/api/shipping/quote"), {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer) }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const d = await res.json();
+        if (!alive) return;
+        const options: ShipOption[] = Array.isArray(d.options) ? d.options.filter((o: ShipOption) => o && o.id && Number(o.price) > 0) : [];
+        setShipQuote(res.ok && d.id && options.length ? { key: shipKey, status: "ready", id: d.id, options, chosen: options[0].id } : { key: shipKey, status: "none", options: [] });
+      } catch {
+        if (alive) setShipQuote({ key: shipKey, status: "none", options: [] });
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shipKey]);
+  const shipLive = Boolean(shipKey) && shipQuote.key === shipKey && shipQuote.status === "ready";
+  const shipOption = shipLive ? shipQuote.options.find((o) => o.id === shipQuote.chosen) || null : null;
+  const chooseShip = React.useCallback((id: string) => setShipQuote((q) => ({ ...q, chosen: id })), []);
+  const shipPayload = React.useCallback(() => (shipOption && shipQuote.id ? { ship: { quote: shipQuote.id, option: shipOption.id } } : {}), [shipOption, shipQuote.id]);
+  const shipView: ShipQuote = shipKey && shipQuote.key === shipKey ? shipQuote : { key: "", status: "idle", options: [] };
+
   const value: Store = {
     shop, money, currency, cartEnabled, setPaintings,
     price, approx: vc.approx, display: vc.display, chooseCurrency: vc.choose, canSwitchCurrency: vc.canSwitch,
@@ -236,6 +276,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
     lines, count, subtotal, inCart, addToCart, setQty, removeLine, clearCart, bump,
     cartOpen, cartStep, cartNotes, openCart, showCart, closeCart, setCartStep,
     buyer, setBuyer, savedBuyer, remember, setRemember, rememberBuyer, forgetSavedBuyer, applyStock,
+    shipQuote: shipView, chooseShip, shipOption, shipPayload,
   };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

@@ -14,6 +14,10 @@
 //   POST /api/square/webhook         Square's signed payment notice (confirms orders even if the buyer closes the tab).
 //   POST /api/orders/:id/capture     Take the payment, lower each item's quantity in the repo (Sold at 0),
 //                                    save the order with the delivery address, and send Sruthi a WhatsApp alert.
+//   POST /api/shipping/quote         Live delivery prices from Chit Chats for the cart + address (one box: weights added,
+//                                    sized by the pieces). Returns options and a quote id; checkout charges the chosen
+//                                    option only if the quote matches the cart and address. No Chit Chats keys or no
+//                                    weight on a piece → no options, and checkout uses the manual delivery fees.
 //   GET  /api/stock                  Public live stock: { items: { [id]: { quantity, status, price } } } read from
 //                                    content/items/*.json in one GitHub GraphQL call, cached for 10 seconds (memory + edge).
 //   GET  /api/auctions               Live and ended auctions: high bid, bid count, masked bidders, endsAt, status.
@@ -45,6 +49,8 @@
 //     CALLMEBOT_PHONE (secret), CALLMEBOT_APIKEY (secret)                        free, via callmebot.com
 //     WHATSAPP_TOKEN (secret), WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TO (secret),    official Meta Cloud API
 //     WHATSAPP_TEMPLATE (default new_order), WHATSAPP_LANG (default en), WHATSAPP_API_VERSION (default v21.0)
+//   Live delivery prices (Chit Chats): CHITCHATS_CLIENT_ID, CHITCHATS_TOKEN (secret) — chitchats.com → Settings →
+//     Developer → API Access Tokens. CHITCHATS_ENV = staging to use staging.chitchats.com for testing.
 //   Auctions: RESEND_API_KEY (secret), BIDDER_SECRET (secret, any long random string), RESEND_FROM (optional,
 //     default "Sruthi Arts <auctions@sruthiarts.com>"), SHOP_URL (default: first ALLOWED_ORIGINS entry)
 // Bindings: KV namespace "ORDERS" (stores orders privately; the repo is public, so buyer details never go there),
@@ -389,9 +395,66 @@ function taxOf(settings, delivery, base) {
 const taxRec = (tax) => (tax && tax.amount > 0 ? { tax: tax.amount, taxLabel: tax.label, taxNumber: tax.number } : {});
 const addressText = (d) => (d.method === "pickup" ? "Pickup" : [d.address.line1, d.address.line2, d.address.city, d.address.region, d.address.postal, d.address.country].filter(Boolean).join(", "));
 
-// Checks the cart against the repo (stock, real prices) and works out the delivery fee.
-async function prepareCart(env, body) {
-  // Older pages send one item as { itemId, quantity }.
+// ---------- Live delivery prices (Chit Chats) ----------
+// Each piece can have its packed weight (g) and box size (cm) in the Studio ("parcel"). The cart ships as one box:
+// weights added (+ packing allowance), the footprint of the largest piece, and the pieces' depths stacked.
+// Chit Chats returns rates when a shipment is created with postage_type "unknown"; we read them and delete the
+// draft straight away (nothing is bought). Prices charged are Chit Chats' fees before tax; the shop's own GST/HST
+// on delivery is added at checkout like before.
+const chitReady = (env) => Boolean(env.CHITCHATS_CLIENT_ID && env.CHITCHATS_TOKEN);
+const chitBase = (env) => `https://${env.CHITCHATS_ENV === "staging" ? "staging." : ""}chitchats.com/api/v1/clients/${encodeURIComponent(env.CHITCHATS_CLIENT_ID)}`;
+async function chit(env, method, path, body) {
+  const res = await fetch(chitBase(env) + path, {
+    method,
+    headers: { Authorization: env.CHITCHATS_TOKEN, ...(body ? { "Content-Type": "application/json; charset=utf-8" } : {}), Accept: "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(9000),
+  });
+  let data = null;
+  try { data = await res.json(); } catch { /* empty body */ }
+  return { ok: res.ok, status: res.status, data, location: res.headers.get("location") || "" };
+}
+// Customs (HS) codes by shop category for US and India parcels; a piece can set its own in the Studio.
+const HS_BY_CATEGORY = { originals: "9701.21", prints: "4911.91", "ludo-boards": "9504.90", "snakes-and-ladders": "9504.90", clocks: "9105.21", stickers: "4911.99", keychains: "7117.90" };
+const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+function parcelOf(entries, settings) {
+  // entries: [{ item, qty }]. Null when any piece has no weight or size yet.
+  const s = (settings && settings.shipping) || {};
+  const packing = Number.isFinite(Number(s.packingGrams)) && Number(s.packingGrams) >= 0 ? Number(s.packingGrams) : 150;
+  let weight = packing, x = 0, y = 0, z = 0;
+  for (const { item, qty } of entries) {
+    const p = item.parcel || {};
+    const w = num(p.weight), l = num(p.l), wd = num(p.w), h = num(p.h);
+    if (!w || !l || !wd || !h) return null;
+    weight += w * qty;
+    const [a, b] = [Math.max(l, wd), Math.min(l, wd)];
+    x = Math.max(x, a); y = Math.max(y, b); z += h * qty;
+  }
+  return { weight: Math.round(weight), x: Math.ceil(x + 2), y: Math.ceil(y + 2), z: Math.ceil(z + 2) }; // +2 cm for padding
+}
+const FEE_FIELDS = ["postage_fee", "insurance_fee", "delivery_fee", "tariff_fee", "broker_conveyance_fee", "shipment_items_fee", "fda_prior_notification_fee", "ioss_customs_duty_fee", "ioss_broker_line_item_fee", "union_handling_fee", "union_handling_broker_fee"];
+function rateOptions(rates) {
+  const out = [];
+  for (const r of Array.isArray(rates) ? rates : []) {
+    if (!r || !r.postage_type) continue;
+    let pre = FEE_FIELDS.reduce((t, k) => t + (Number(r[k]) || 0), 0);
+    if (!(pre > 0)) pre = (Number(r.payment_amount) || 0) - (Number(r.federal_tax) || 0) - (Number(r.provincial_tax) || 0);
+    if (!(pre > 0)) continue;
+    out.push({ id: clean(r.postage_type, 60), label: clean(r.postage_description || r.postage_type, 80), days: clean(r.delivery_time_description, 80), tracked: clean(r.tracking_type_description, 60), price: Number(money(pre)) });
+  }
+  out.sort((a, b) => a.price - b.price);
+  const seen = new Set();
+  return out.filter((o) => (seen.has(o.label) ? false : (seen.add(o.label), true))).slice(0, 3);
+}
+// A short fingerprint of what was quoted (pieces, quantities, destination), so a quote can't be reused for a
+// heavier cart or a farther address.
+async function quoteSig(wanted, delivery) {
+  const a = delivery.address;
+  const raw = JSON.stringify([[...wanted.entries()].sort(), a.country, a.region, a.postal.replace(/\s/g, ""), a.city.toLowerCase()]);
+  const h = await crypto.subtle.digest("SHA-256", enc.encode(raw));
+  return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function readWanted(body) {
   const rawItems = Array.isArray(body.items) ? body.items : body.itemId ? [{ id: body.itemId, qty: body.quantity || 1 }] : [];
   const wanted = new Map();
   for (const it of rawItems) {
@@ -402,6 +465,91 @@ async function prepareCart(env, body) {
   }
   if (!wanted.size) throw new HttpError(400, "Your cart is empty.", "empty");
   if (wanted.size > 20) throw new HttpError(400, "Please order at most 20 different pieces at a time.", "too_many");
+  return wanted;
+}
+async function shippingQuote(env, request) {
+  const body = await request.json().catch(() => ({}));
+  const none = (reason) => json({ options: [], reason });
+  if (!chitReady(env) || !env.ORDERS) return none("not_configured");
+  const settingsFile = await readRepoJson(env, "content/settings.json");
+  const settings = (settingsFile && settingsFile.data) || {};
+  const ship = shippingOf(settings);
+  const delivery = readDelivery(body.delivery, ship);
+  if (delivery.method !== "ship") return none("pickup");
+  const wanted = readWanted(body);
+  const sig = await quoteSig(wanted, delivery);
+  // Same cart and address within the hour: reuse the quote (no new Chit Chats call).
+  const cached = await env.ORDERS.get(`shipsig:${sig}`, "json");
+  if (cached && cached.id && cached.options) return json({ id: cached.id, options: cached.options });
+  // At most 30 fresh quotes an hour from one connection (each one is a Chit Chats call).
+  const ip = request.headers.get("cf-connecting-ip") || "local";
+  const rlKey = `qrl:${ip}:${new Date().toISOString().slice(0, 13)}`;
+  const n = Number((await env.ORDERS.get(rlKey)) || 0);
+  if (n >= 30) return none("busy");
+  await env.ORDERS.put(rlKey, String(n + 1), { expirationTtl: 3700 });
+
+  const entries = [];
+  let value = 0;
+  for (const [id, qty] of wanted) {
+    const { data: item } = await loadItem(env, id);
+    entries.push({ item, qty, id });
+    value += (Number(item.price) || 0) * qty;
+  }
+  const box = parcelOf(entries, settings);
+  if (!box) return none("no_parcel");
+  const a = delivery.address;
+  const intl = a.country !== "CA";
+  const shipment = {
+    name: delivery.name, address_1: a.line1, address_2: a.line2, city: a.city, province_code: a.region, postal_code: a.postal, country_code: a.country,
+    ...(delivery.phone ? { phone: delivery.phone } : {}),
+    description: "Handmade artwork", value: money(value), value_currency: "cad", package_contents: "merchandise",
+    package_type: "parcel", size_unit: "cm", size_x: box.x, size_y: box.y, size_z: box.z, weight_unit: "g", weight: box.weight,
+    postage_type: "unknown", ship_date: "today",
+    ...(intl ? { line_items: entries.map(({ item, qty }) => ({
+      quantity: qty, description: clean(`Handmade ${item.category ? String(item.category).replace(/-/g, " ") : "artwork"}: ${item.title}`, 120),
+      value_amount: money(Number(item.price) || 0), currency_code: "cad", origin_country: "CA",
+      hs_tariff_code: clean(item.hsCode || HS_BY_CATEGORY[item.category] || "9701.21", 14),
+      weight: Math.round(num((item.parcel || {}).weight)), weight_unit: "g",
+    })) } : {}),
+  };
+  let created;
+  try { created = await chit(env, "POST", "/shipments", shipment); }
+  catch (e) { console.log("chitchats quote failed", e.message); return none("unavailable"); }
+  const sh = created.data && (created.data.shipment || created.data);
+  const shipId = (sh && sh.id) || (created.location.match(/shipments\/([^/?#]+)/) || [])[1];
+  let rates = sh && sh.rates;
+  if (created.ok && shipId && !(Array.isArray(rates) && rates.length)) {
+    try { const got = await chit(env, "GET", `/shipments/${encodeURIComponent(shipId)}`); const g = got.data && (got.data.shipment || got.data); rates = g && g.rates; } catch { /* fall through */ }
+  }
+  if (shipId) { try { await chit(env, "DELETE", `/shipments/${encodeURIComponent(shipId)}`); } catch { /* left as an unpaid draft */ } }
+  if (!created.ok) {
+    console.log("chitchats quote error", created.status, JSON.stringify(created.data || {}).slice(0, 300));
+    return none(created.status === 422 || created.status === 400 ? "rejected" : "unavailable");
+  }
+  const options = rateOptions(rates);
+  if (!options.length) return none("no_rates");
+  const id = crypto.randomUUID();
+  const rec = { id, sig, options, box, at: Date.now() };
+  await env.ORDERS.put(`shipq:${id}`, JSON.stringify(rec), { expirationTtl: 3 * 3600 });
+  await env.ORDERS.put(`shipsig:${sig}`, JSON.stringify({ id, options }), { expirationTtl: 3600 });
+  return json({ id, options });
+}
+// The live price the buyer chose, if the quote is still valid for this exact cart and address; else null.
+async function quotedShipping(env, body, wanted, delivery) {
+  const q = body && body.ship;
+  if (!q || !env.ORDERS || !delivery || delivery.method !== "ship") return null;
+  const id = clean(q.quote, 60), opt = clean(q.option, 60);
+  if (!/^[0-9a-f-]{36}$/.test(id) || !opt) return null;
+  const rec = await env.ORDERS.get(`shipq:${id}`, "json");
+  if (!rec || rec.sig !== (await quoteSig(wanted, delivery))) return null;
+  const o = (rec.options || []).find((x) => x.id === opt);
+  return o ? { price: Number(money(o.price)), label: o.label, days: o.days, service: o.id } : null;
+}
+
+// Checks the cart against the repo (stock, real prices) and works out the delivery fee.
+async function prepareCart(env, body) {
+  // Older pages send one item as { itemId, quantity }.
+  const wanted = readWanted(body);
 
   const settingsFile = await readRepoJson(env, "content/settings.json");
   const settings = (settingsFile && settingsFile.data) || {};
@@ -424,7 +572,10 @@ async function prepareCart(env, body) {
     if (delivery) fees.push(itemShipFee(item, delivery, ship));
   }
   const subtotal = Number(money(lines.reduce((t, l) => t + l.price * l.qty, 0)));
-  const shipping = delivery ? Number(money(fees.length ? Math.max(...fees) : feeFor(delivery, ship))) : 0;
+  // A live Chit Chats price the buyer chose (checked against this exact cart and address), else the manual fees.
+  const live = delivery ? await quotedShipping(env, body, wanted, delivery) : null;
+  const shipping = live ? live.price : delivery ? Number(money(fees.length ? Math.max(...fees) : feeFor(delivery, ship))) : 0;
+  if (delivery && live) delivery.service = `${live.label}${live.days ? ` (${live.days})` : ""}`;
   const tax = taxOf(settings, delivery, subtotal + shipping);
   const total = money(subtotal + shipping + tax.amount);
   return { lines, delivery, subtotal, shipping, tax, total, currency, settings };
@@ -1804,6 +1955,8 @@ export default {
         res = await squareConfirm(env, request, ctx);
       } else if (url.pathname === "/api/square/webhook" && request.method === "POST") {
         res = await squareWebhook(env, request, ctx);
+      } else if (url.pathname === "/api/shipping/quote" && request.method === "POST") {
+        res = await shippingQuote(env, request);
       } else if (url.pathname === "/api/locale" && request.method === "GET") {
         res = await localeResponse(env, request);
       } else if (url.pathname === "/api/stock" && request.method === "GET") {

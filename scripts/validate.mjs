@@ -43,6 +43,12 @@ if (data) {
     if ((p.images || []).length > 10) warnings.push(`${where}: has ${p.images.length} photos; 10 or fewer keeps the page fast`);
     if (!Number.isInteger(p.quantity) || p.quantity < 0) errors.push(`${where}: quantity must be a whole number, 0 or more`);
     if (p.paypalLink && !/^https:\/\//.test(p.paypalLink)) errors.push(`${where}: paypalLink must start with https://`);
+    if (p.parcel !== undefined) {
+      const pc = p.parcel;
+      if (typeof pc !== "object" || pc === null) errors.push(`${where}: parcel must be an object like { "weight": 1200, "l": 35, "w": 35, "h": 5 } (grams, cm)`);
+      else for (const k of ["weight", "l", "w", "h"]) if (!(Number.isFinite(Number(pc[k])) && Number(pc[k]) > 0)) errors.push(`${where}: parcel.${k} must be a number above 0`);
+    }
+    if (p.hsCode !== undefined && !/^[\d.]{4,14}$/.test(String(p.hsCode))) errors.push(`${where}: hsCode should look like 9701.21`);
     if (p.shipping !== undefined) {
       if (typeof p.shipping !== "object" || p.shipping === null) errors.push(`${where}: shipping must be an object like { "CA": 15, "US": 25, "IN": 30 }`);
       else for (const [k, v] of Object.entries(p.shipping)) {
