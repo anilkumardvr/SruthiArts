@@ -48,7 +48,7 @@ if (data) {
       if (typeof pc !== "object" || pc === null) errors.push(`${where}: parcel must be an object like { "weight": 1200, "l": 35, "w": 35, "h": 5 } (grams, cm)`);
       else for (const k of ["weight", "l", "w", "h"]) if (!(Number.isFinite(Number(pc[k])) && Number(pc[k]) > 0)) errors.push(`${where}: parcel.${k} must be a number above 0`);
     }
-    if (p.hsCode !== undefined && !/^[\d.]{4,14}$/.test(String(p.hsCode))) errors.push(`${where}: hsCode should look like 9701.21`);
+    if (p.hsCode !== undefined && !/^\d{6,10}$/.test(String(p.hsCode).replace(/\D/g, ""))) errors.push(`${where}: hsCode should be 6 to 10 digits, like 9701.91.0000`);
     if (p.shipping !== undefined) {
       if (typeof p.shipping !== "object" || p.shipping === null) errors.push(`${where}: shipping must be an object like { "CA": 15, "US": 25, "IN": 30 }`);
       else for (const [k, v] of Object.entries(p.shipping)) {

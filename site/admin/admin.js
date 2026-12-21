@@ -695,7 +695,7 @@
           el("label", { class: "field" }, el("span", { text: "Width (cm)" }), pIn("w", "35")),
           el("label", { class: "field" }, el("span", { text: "Depth (cm)" }), pIn("h", "5"))),
         el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
-          el("input", { type: "text", placeholder: "Leave empty to use the usual code for this category", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
+          el("input", { type: "text", placeholder: "Leave empty for the usual code (e.g. 9701.91.0000 for paintings)", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
         el("small", { text: "Weigh and measure the piece as you'd pack it. With these filled in, buyers see today's Chit Chats prices at checkout; without them, the delivery costs above are used." }));
       const catChips = el("div", { class: "cat-chips" }, cats().map((c) => el("button", { type: "button", class: "chip", "aria-pressed": String(d.category === c.id), onclick: (e) => { d.category = c.id; [...catChips.children].forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); } }, c.label)));
       renderMedia();

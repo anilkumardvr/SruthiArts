@@ -415,7 +415,11 @@ async function chit(env, method, path, body) {
   return { ok: res.ok, status: res.status, data, location: res.headers.get("location") || "" };
 }
 // Customs (HS) codes by shop category for US and India parcels; a piece can set its own in the Studio.
-const HS_BY_CATEGORY = { originals: "9701.21", prints: "4911.91", "ludo-boards": "9504.90", "snakes-and-ladders": "9504.90", clocks: "9105.21", stickers: "4911.99", keychains: "7117.90" };
+// Chit Chats needs the full 10-digit US code (HTSUS); shorter codes typed in the Studio are padded with zeros.
+//   9701.91.0000 hand-executed paintings · 4911.91.4040 printed pictures, stickers · 9504.90.6000 board games (ludo,
+//   snakes & ladders) · 9105.21.8000 electric wall clocks (analog) · 7117.90.7500 imitation-jewellery keychains
+const HS_BY_CATEGORY = { originals: "9701910000", prints: "4911914040", "ludo-boards": "9504906000", "snakes-and-ladders": "9504906000", clocks: "9105218000", stickers: "4911914040", keychains: "7117907500" };
+const hs10 = (code) => { const d = String(code || "").replace(/\D/g, "").slice(0, 10); return d.length >= 6 ? d.padEnd(10, "0") : ""; };
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 function parcelOf(entries, settings) {
   // entries: [{ item, qty }]. Null when any piece has no weight or size yet.
@@ -508,7 +512,7 @@ async function shippingQuote(env, request) {
     ...(intl ? { line_items: entries.map(({ item, qty }) => ({
       quantity: qty, description: clean(`Handmade ${item.category ? String(item.category).replace(/-/g, " ") : "artwork"}: ${item.title}`, 120),
       value_amount: money(Number(item.price) || 0), currency_code: "cad", origin_country: "CA",
-      hs_tariff_code: clean(item.hsCode || HS_BY_CATEGORY[item.category] || "9701.21", 14),
+      hs_tariff_code: hs10(item.hsCode) || HS_BY_CATEGORY[item.category] || "9701910000",
       weight: Math.round(num((item.parcel || {}).weight)), weight_unit: "g",
     })) } : {}),
   };
