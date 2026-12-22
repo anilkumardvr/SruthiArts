@@ -1,5 +1,6 @@
 import * as React from "react";
-import { LayoutGrid, ShoppingCart, UserRound, Palette } from "lucide-react";
+import { Expand, LayoutGrid, ShoppingCart, UserRound, Palette } from "lucide-react";
+import { Lightbox } from "@/components/lightbox";
 
 import { Button } from "@/components/ui/button";
 import { MusicButton } from "@/components/music";
@@ -196,6 +197,8 @@ function WorkMedia({ media, title }: { media: string[]; title: string }) {
   const [api, setApi] = React.useState<CarouselApi>();
   const [at, setAt] = React.useState(0);
   const box = React.useRef<HTMLDivElement>(null);
+  const [big, setBig] = React.useState(false); // full-screen view
+  const enlarge = () => { box.current?.querySelectorAll("video").forEach((v) => v.pause()); setBig(true); };
   React.useEffect(() => {
     if (!api) return;
     const on = () => {
@@ -218,7 +221,11 @@ function WorkMedia({ media, title }: { media: string[]; title: string }) {
             <CarouselItem key={`${src}-${k}`} className="h-full pl-0">
               {isVideo(src)
                 ? <video src={`${src}#t=0.1`} controls muted playsInline loop preload="metadata" aria-label={label(k)} className="size-full bg-black object-contain" />
-                : <FadeImage src={src} alt={label(k)} loading="lazy" draggable={false} className="size-full object-cover" />}
+                : (
+                  <button type="button" onClick={enlarge} aria-label={`View ${label(k)} full screen`} className="block size-full cursor-zoom-in outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset">
+                    <FadeImage src={src} alt={label(k)} loading="lazy" draggable={false} className="size-full object-cover transition-transform duration-500 hover:scale-[1.04]" />
+                  </button>
+                )}
             </CarouselItem>
           ))}
         </CarouselContent>
@@ -229,6 +236,11 @@ function WorkMedia({ media, title }: { media: string[]; title: string }) {
           </>
         )}
       </Carousel>
+      <button type="button" onClick={enlarge} aria-label={`View ${title} photos full screen`}
+        className="bg-card/90 text-foreground absolute top-2.5 left-2.5 grid size-8 place-items-center rounded-full shadow-sm transition hover:scale-105 outline-none focus-visible:ring-[3px] focus-visible:ring-ring">
+        <Expand className="size-4" />
+      </button>
+      <Lightbox media={media} title={title} start={at} open={big} onOpenChange={setBig} />
       {multi && (
         <span className="bg-card/90 text-foreground pointer-events-none absolute top-2.5 right-2.5 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums shadow-sm" aria-hidden="true">
           {at + 1} / {media.length}

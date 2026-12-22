@@ -596,3 +596,12 @@ html, body { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   .piece-dialog.piece-dialog[data-state], .piece-details > *, .piece-photos { animation: none; }
 }
+
+/* Full-screen photos ("Sruthi's works") */
+.lightbox-overlay[data-state="open"] { animation: lb-fade 0.3s ease-out both; }
+.lightbox-overlay[data-state="closed"] { animation: lb-fade 0.2s ease-in reverse both; }
+.lightbox[data-state="open"] { animation: lb-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.lightbox[data-state="closed"] { animation: lb-in 0.2s ease-in reverse both; }
+@keyframes lb-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lb-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lightbox-overlay[data-state], .lightbox[data-state] { animation: none; } }
