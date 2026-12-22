@@ -566,3 +566,23 @@ html, body { overflow-x: clip; }
 .frame .bestseller { animation: bestseller-glow 2.8s ease-in-out infinite; }
 @keyframes bestseller-glow { 0%, 100% { box-shadow: 0 2px 8px rgb(200 50 107 / .35); } 50% { box-shadow: 0 2px 16px rgb(224 120 47 / .7); } }
 @media (prefers-reduced-motion: reduce) { .frame .bestseller { animation: none; } }
+
+/* Opening a post: the viewer rises in with a soft spring while the tapped photo flies into place (lib/launch.ts),
+   then the details follow one after another. */
+.piece-dialog.piece-dialog[data-state="open"] { animation: piece-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.piece-dialog.piece-dialog[data-state="closed"] { animation: piece-out 0.22s cubic-bezier(0.4, 0, 1, 1) both; }
+@keyframes piece-in { from { opacity: 0; transform: translateY(28px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes piece-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(14px) scale(0.97); } }
+.piece-details > * { animation: detail-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.piece-details > :nth-child(1) { animation-delay: 0.08s; }
+.piece-details > :nth-child(2) { animation-delay: 0.13s; }
+.piece-details > :nth-child(3) { animation-delay: 0.18s; }
+.piece-details > :nth-child(4) { animation-delay: 0.23s; }
+.piece-details > :nth-child(5) { animation-delay: 0.28s; }
+.piece-details > :nth-child(n + 6) { animation-delay: 0.33s; }
+@keyframes detail-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.piece-photos { animation: photos-in 0.4s ease-out both; }
+@keyframes photos-in { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .piece-dialog.piece-dialog[data-state], .piece-details > *, .piece-photos { animation: none; }
+}

@@ -14,6 +14,7 @@ import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, ig
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { useStore } from "@/store";
+import { flyInto } from "@/lib/launch";
 
 // Swipe through this piece's photos first, then on to the next piece (like Instagram).
 function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
@@ -22,6 +23,10 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
   const [api, setApi] = React.useState<CarouselApi>();
   const [index, setIndex] = React.useState(0);
   const touch = React.useRef<{ x: number; y: number; at: number } | null>(null);
+  // Fly the tapped card's photo into place; otherwise (next piece, another colour) the photos fade in softly.
+  const first = React.useRef<HTMLImageElement>(null);
+  const [flown, setFlown] = React.useState(false);
+  React.useLayoutEffect(() => { if (first.current && photos[0]) setFlown(flyInto(first.current, photos[0])); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     if (!api) return;
@@ -34,7 +39,7 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
   return (
     <div
       data-vaul-no-drag
-      className="bg-muted/60 relative"
+      className={cn("bg-muted/60 relative", !flown && "piece-photos")}
       onTouchStart={(e) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY, at: index }; }}
       onTouchEnd={(e) => {
         const s = touch.current; touch.current = null;
@@ -50,6 +55,7 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
           {photos.map((src, k) => (
             <CarouselItem key={src} className="grid place-items-center pl-0">
               <FadeImage
+                ref={k === 0 ? first : undefined}
                 src={src}
                 alt={multi ? `${p.alt || p.title} (photo ${k + 1} of ${photos.length})` : p.alt || p.title}
                 className="h-[min(56dvh,560px)] w-full object-contain md:h-[min(78dvh,680px)]"
@@ -217,7 +223,7 @@ function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d
   return (
     <div className="grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       <Photos key={p.id} p={p} onStep={onStep} />
-      <div className="flex flex-col gap-4 p-5 sm:p-7">
+      <div className="piece-details flex flex-col gap-4 p-5 sm:p-7">
         <div>
           <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-[11px] font-medium tracking-[0.18em] uppercase">
             {shop.artist.name || "Sruthi"}
@@ -278,7 +284,7 @@ export function Viewer() {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-[1040px]"
+        className="piece-dialog max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-[1040px]"
         onKeyDown={(e) => { if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); }}
       >
         {piece && <ViewerBody p={piece} onStep={step} Title={DialogTitle} Description={DialogDescription} />}

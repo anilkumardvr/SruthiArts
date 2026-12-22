@@ -7,6 +7,7 @@ import { FadeImage } from "@/components/fade-image";
 import { cardsOf, categoriesOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, siblingsOf, spec, stockLabel, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
+import { recordLaunch } from "@/lib/launch";
 import { DISPLAY_CURRENCIES } from "@/lib/currency";
 
 // "Prices in Indian rupees (approx.)" with a switcher, shown when prices are converted or can be.
@@ -110,7 +111,7 @@ export function Gallery() {
           const label = many ? (sold ? "Sold out" : `${members.length} colours`) : stockLabel(p);
           return (
             <li key={p.id} className="card-in" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
-              <button type="button" onClick={() => openPiece(idx)} aria-label={`View ${name}, ${label}`} className="group block w-full cursor-pointer text-left outline-none">
+              <button type="button" onClick={(e) => { recordLaunch(e.currentTarget.querySelector("img")); openPiece(idx); }} aria-label={`View ${name}, ${label}`} className="group block w-full cursor-pointer text-left outline-none transition-transform duration-150 active:scale-[.97]">
                 <div onPointerMove={lean} onPointerLeave={(e) => (e.currentTarget.style.transform = "")}
                   className={cn("frame relative rounded-sm group-focus-visible:ring-ring group-focus-visible:ring-[3px]", sold && "opacity-80 saturate-[.7]")}>
                   <FadeImage src={p.image} alt={p.alt || p.title} loading={i < 4 ? "eager" : "lazy"} width={800} height={1000} />
@@ -131,7 +132,7 @@ export function Gallery() {
                     {members.map((m) => (
                       <li key={m.id}>
                         <button type="button" title={m.variant || m.title} aria-label={`${m.variant || m.title}${isSold(m) ? " (sold out)" : ""}`}
-                          onClick={() => openPiece(shop.paintings.indexOf(m))}
+                          onClick={(e) => { recordLaunch(e.currentTarget.closest("li.card-in")?.querySelector(".frame img")); openPiece(shop.paintings.indexOf(m)); }}
                           className={cn("block size-4 rounded-full border border-black/15 shadow-[inset_0_0_0_1.5px_rgba(255,255,255,.6)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring", isSold(m) && "opacity-35")}
                           style={{ background: swatchOf(m) }} />
                       </li>
