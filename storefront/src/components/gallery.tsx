@@ -4,7 +4,7 @@ import { Copy as CopyIcon } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Badge } from "@/components/ui/badge";
 import { FadeImage } from "@/components/fade-image";
-import { cardsOf, categoriesOf, groupKey, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, siblingsOf, spec, stockLabel, swatchOf } from "@/lib/shop";
+import { cardsOf, categoriesOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, siblingsOf, spec, stockLabel, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 import { DISPLAY_CURRENCIES } from "@/lib/currency";
@@ -35,7 +35,11 @@ export function Gallery() {
   const [filter, setFilter] = React.useState("all");
   // Auction pieces are shown in the Auctions section instead.
   // A design in several colours is one card (see cardsOf).
-  const ps = cardsOf(shop.paintings.filter((p) => !isAuction(p)));
+  const ps = (() => {
+    const cards = cardsOf(shop.paintings.filter((p) => !isAuction(p)));
+    const top = (p: (typeof cards)[number]) => (isBestseller(shop.paintings, p) && !siblingsOf(shop.paintings, p).every(isSold) ? 0 : 1);
+    return cards.map((p, i) => ({ p, i })).sort((a, b) => top(a.p) - top(b.p) || a.i - b.i).map((x) => x.p); // bestsellers first
+  })();
   const count = (id: string) => (id === "all" ? ps.length : ps.filter((p) => p.category === id).length);
   // "All" plus every category that has something in it; an empty category's button is hidden.
   const categories = [{ id: "all", label: "All" }, ...categoriesOf(shop.artist).filter((c) => count(c.id) > 0)];
@@ -102,6 +106,7 @@ export function Gallery() {
           const name = many ? String(p.group).trim() : p.title;
           const prices = members.filter((m) => !isSold(m)).map((m) => m.price);
           const low = prices.length ? Math.min(...prices) : p.price;
+          const hot = !sold && isBestseller(shop.paintings, p);
           const label = many ? (sold ? "Sold out" : `${members.length} colours`) : stockLabel(p);
           return (
             <li key={p.id} className="card-in" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
@@ -114,6 +119,7 @@ export function Gallery() {
                       <CopyIcon className="size-3.5" aria-hidden="true" /><span className="sr-only">{n} photos</span>
                     </span>
                   )}
+                  {hot && <span className="bestseller absolute top-[8%] left-[7%] inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.06em] sm:top-[9%] sm:left-[9%] sm:px-2.5 sm:py-1 sm:text-[11px] sm:tracking-[0.08em] text-white uppercase shadow-md">★ Bestseller</span>}
                   {sold && <span className="bg-plum/85 absolute top-[9%] left-[9%] rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-[0.12em] text-white uppercase">Sold</span>}
                 </div>
               </button>

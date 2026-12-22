@@ -717,6 +717,7 @@
           el("label", { class: "field" }, el("span", { text: "Caption" }), bind("description", { tag: "textarea", placeholder: "Write a caption… what inspired it, colours, story" })),
           el("div", { class: "field" }, el("span", { text: "Category" }), catChips),
           colourFields,
+          el("label", { class: "switch" }, el("input", { type: "checkbox", id: "bestseller", checked: d.bestseller === true, onchange: (e) => { d.bestseller = e.target.checked; } }), el("span", { text: "Bestseller: show first in the shop with a ★ Bestseller tag" })),
           auToggle, auFields,
           (priceRow.append(
             el("label", { class: "field" }, el("span", { text: `Price (${S.settings.currency || "CAD"})` }), bind("price", { type: "number", inputmode: "decimal", min: 0, step: "1", placeholder: "249" })),
@@ -804,6 +805,7 @@
         if (Object.keys(ship).length) item.shipping = ship; else delete item.shipping;
         if (Object.keys(pv).length) item.parcel = pv; else delete item.parcel;
         if (hsCode) item.hsCode = hsCode; else delete item.hsCode;
+        if (d.bestseller === true) item.bestseller = true; else delete item.bestseller;
         const group = String(d.group || "").trim().slice(0, 80), variant = String(d.variant || "").trim().slice(0, 40);
         if (group) { item.group = group; item.variant = variant || title; item.swatch = /^#[0-9a-f]{6}$/i.test(String(d.swatch || "")) ? d.swatch : "#e8d9b0"; }
         else { delete item.group; delete item.variant; delete item.swatch; }

@@ -26,6 +26,7 @@ export type Painting = {
   group?: string;
   variant?: string; // this one's colour name, e.g. "Mint"
   swatch?: string; // CSS colour for its swatch, e.g. "#bcdccf"
+  bestseller?: boolean; // shown first in the shop with a "Bestseller" tag
 };
 
 export type Tax = { enabled?: boolean; number?: string };
@@ -142,6 +143,8 @@ export function cardsOf(ps: Painting[]) {
   }
   return out;
 }
+// Bestsellers go first; a colour group counts if any of its colours is marked.
+export const isBestseller = (ps: Painting[], p: Painting) => siblingsOf(ps, p).some((m) => m.bestseller === true);
 export const swatchOf = (p: Painting) => (typeof p.swatch === "string" && /^#[0-9a-f]{3,8}$/i.test(p.swatch.trim()) ? p.swatch.trim() : "#ddd");
 export const photosOf = (p?: Painting | null) => (p && p.images && p.images.length ? p.images : [p && p.image].filter((x): x is string => Boolean(x)));
 

@@ -560,3 +560,9 @@ html[data-logo-font]:not([data-logo-font="italiana"]) .wordmark-strong { -webkit
 
 /* Nothing decorative (like the headline star's glow) may make the page scroll sideways. clip keeps the sticky header working. */
 html, body { overflow-x: clip; }
+
+/* "Bestseller" tag on the shop's top-selling pieces */
+.bestseller { background: linear-gradient(135deg, #e0782f, #c8326b); }
+.frame .bestseller { animation: bestseller-glow 2.8s ease-in-out infinite; }
+@keyframes bestseller-glow { 0%, 100% { box-shadow: 0 2px 8px rgb(200 50 107 / .35); } 50% { box-shadow: 0 2px 16px rgb(224 120 47 / .7); } }
+@media (prefers-reduced-motion: reduce) { .frame .bestseller { animation: none; } }

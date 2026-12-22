@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { FadeImage } from "@/components/fade-image";
 import { InstagramIcon, PayPalIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
-import { type Painting, cardsOf, groupKey, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
+import { type Painting, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { useStore } from "@/store";
@@ -198,7 +198,10 @@ function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d
       <Photos key={p.id} p={p} onStep={onStep} />
       <div className="flex flex-col gap-4 p-5 sm:p-7">
         <div>
-          <p className="text-muted-foreground text-[11px] font-medium tracking-[0.18em] uppercase">{shop.artist.name || "Sruthi"}</p>
+          <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-[11px] font-medium tracking-[0.18em] uppercase">
+            {shop.artist.name || "Sruthi"}
+            {!sold && isBestseller(shop.paintings, p) && <span className="bestseller rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-white">★ Bestseller</span>}
+          </p>
           <Title className="font-display mt-1.5 text-[1.75rem] leading-tight font-normal">{groupKey(p) && siblingsOf(shop.paintings, p).length > 1 ? String(p.group).trim() : p.title}</Title>
           {spec(p) && <p className="text-muted-foreground mt-1 text-sm">{spec(p)}</p>}
         </div>
