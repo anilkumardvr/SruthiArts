@@ -14,7 +14,7 @@ import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, ig
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { useStore } from "@/store";
-import { flyInto } from "@/lib/launch";
+import { flyInto, magnifyBack, magnifyFrom } from "@/lib/launch";
 
 // Swipe through this piece's photos first, then on to the next piece (like Instagram).
 function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
@@ -26,7 +26,8 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
   // Fly the tapped card's photo into place; otherwise (next piece, another colour) the photos fade in softly.
   const first = React.useRef<HTMLImageElement>(null);
   const [flown, setFlown] = React.useState(false);
-  React.useLayoutEffect(() => { if (first.current && photos[0]) setFlown(flyInto(first.current, photos[0])); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const isPhone = useIsPhone(); // on laptops the whole post magnifies out of the card instead (see Viewer)
+  React.useLayoutEffect(() => { if (isPhone && first.current && photos[0]) setFlown(flyInto(first.current, photos[0])); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     if (!api) return;
@@ -268,7 +269,11 @@ export function Viewer() {
   const [shown, setShown] = React.useState<Painting | undefined>(p);
   React.useEffect(() => { if (p) setShown(p); }, [p]);
   const piece = p || shown;
-  const onOpenChange = (o: boolean) => { if (!o) closePiece(); };
+  const dialogRef = React.useRef<HTMLDivElement | null>(null);
+  // Laptops: magnify out of the tapped card on open (set as the dialog appears, before its first paint), and back
+  // into it on close.
+  const attachDialog = React.useCallback((el: HTMLDivElement | null) => { if (el && el !== dialogRef.current) magnifyFrom(el); dialogRef.current = el; }, []);
+  const onOpenChange = (o: boolean) => { if (!o) { if (!isPhone) magnifyBack(dialogRef.current); closePiece(); } };
 
   if (isPhone) {
     return (
@@ -284,6 +289,7 @@ export function Viewer() {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        ref={attachDialog}
         className="piece-dialog max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-[1040px]"
         onKeyDown={(e) => { if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); }}
       >

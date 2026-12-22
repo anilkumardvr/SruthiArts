@@ -2,12 +2,33 @@
 // viewer opens around it. The gallery records where the tapped photo was; the viewer's first photo flies from there.
 import { reduceMotion } from "@/lib/shop";
 
-type Launch = { rect: DOMRect; src: string; radius: number; at: number };
+type Launch = { rect: DOMRect; card: DOMRect; src: string; radius: number; at: number };
 let launch: Launch | null = null;
 
 export function recordLaunch(img: HTMLImageElement | null | undefined) {
   if (!img || reduceMotion()) { launch = null; return; }
-  launch = { rect: img.getBoundingClientRect(), src: img.currentSrc || img.src, radius: parseFloat(getComputedStyle(img).borderRadius) || 2, at: performance.now() };
+  launch = { rect: img.getBoundingClientRect(), card: (img.closest(".frame") || img).getBoundingClientRect(), src: img.currentSrc || img.src, radius: parseFloat(getComputedStyle(img).borderRadius) || 2, at: performance.now() };
+}
+
+// Laptops: the whole post magnifies out of the tapped card (and shrinks back into it on close). Sets the start
+// position as CSS variables on the dialog before its first paint; the keyframes in index.css read them.
+let lastCard: DOMRect | null = null;
+export function magnifyFrom(dialog: HTMLElement) {
+  const l = launch;
+  launch = null;
+  const fresh = l && performance.now() - l.at < 700 && !reduceMotion();
+  lastCard = fresh ? l.card : null;
+  setStart(dialog, lastCard);
+}
+// Before closing: aim the shrink at the card again (or a small drop if there's none).
+export function magnifyBack(dialog: HTMLElement | null) { if (dialog) setStart(dialog, lastCard); lastCard = null; }
+function setStart(dialog: HTMLElement, card: DOMRect | null) {
+  const w = dialog.offsetWidth || 1, h = dialog.offsetHeight || 1;
+  if (!card) { dialog.style.setProperty("--zx", "0px"); dialog.style.setProperty("--zy", "28px"); dialog.style.setProperty("--zs", "0.94"); return; }
+  const s = Math.max(0.15, Math.min(1, Math.min(card.width / w, card.height / h) * 1.15));
+  dialog.style.setProperty("--zx", `${card.left + card.width / 2 - innerWidth / 2}px`);
+  dialog.style.setProperty("--zy", `${card.top + card.height / 2 - innerHeight / 2}px`);
+  dialog.style.setProperty("--zs", String(s));
 }
 
 // Where an object-contain image actually shows inside its box.

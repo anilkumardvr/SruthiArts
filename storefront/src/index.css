@@ -569,10 +569,20 @@ html, body { overflow-x: clip; }
 
 /* Opening a post: the viewer rises in with a soft spring while the tapped photo flies into place (lib/launch.ts),
    then the details follow one after another. */
-.piece-dialog.piece-dialog[data-state="open"] { animation: piece-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.piece-dialog.piece-dialog[data-state="closed"] { animation: piece-out 0.22s cubic-bezier(0.4, 0, 1, 1) both; }
-@keyframes piece-in { from { opacity: 0; transform: translateY(28px) scale(0.94); } to { opacity: 1; transform: none; } }
-@keyframes piece-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(14px) scale(0.97); } }
+/* Laptops: the post magnifies out of the card that was tapped (start position set by lib/launch.ts) and shrinks
+   back into it when closed. */
+.piece-dialog.piece-dialog[data-state="open"] { animation: piece-in 0.58s cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: center; }
+.piece-dialog.piece-dialog[data-state="closed"] { animation: piece-out 0.34s cubic-bezier(0.55, 0, 0.75, 0.2) both; transform-origin: center; }
+@keyframes piece-in {
+  from { opacity: 0.35; transform: translate(var(--zx, 0px), var(--zy, 28px)) scale(var(--zs, 0.94)); border-radius: 12px; filter: blur(1.5px); }
+  45% { opacity: 1; filter: none; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes piece-out {
+  from { opacity: 1; transform: none; }
+  70% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--zx, 0px), var(--zy, 14px)) scale(var(--zs, 0.97)); }
+}
 .piece-details > * { animation: detail-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .piece-details > :nth-child(1) { animation-delay: 0.08s; }
 .piece-details > :nth-child(2) { animation-delay: 0.13s; }
