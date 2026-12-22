@@ -7,7 +7,15 @@ import { type Buyer, type Painting, type Shop, api, cartOn as cartOnFor, deliver
 // The cart lives in this browser only (localStorage). Prices, stock and delivery fees are checked again by the
 // checkout server, so nothing here decides what a buyer pays.
 const CART_KEY = "sruthiarts.cart";
-type CartItem = { id: string; qty: number };
+// opts: the buyer's choices for a made-to-order piece ({ Numbers: "Roman" }); the same piece with other choices is another line.
+type CartItem = { id: string; qty: number; opts?: Record<string, string> };
+export const lineKey = (c: CartItem) => c.id + (c.opts ? Object.entries(c.opts).map(([k, v]) => `|${k}=${v}`).join("") : "");
+export const itemsPayload = (cs: CartItem[]) => cs.map((c) => ({ id: c.id, qty: c.qty, ...(c.opts ? { opts: c.opts } : {}) }));
+const cleanOpts = (o: unknown) => {
+  if (!o || typeof o !== "object") return undefined;
+  const e = Object.entries(o as Record<string, unknown>).filter(([k, v]) => k && typeof v === "string" && v);
+  return e.length ? (Object.fromEntries(e) as Record<string, string>) : undefined;
+};
 export type CartLine = CartItem & { p: Painting };
 export type CartStep = "cart" | "details" | "pay" | "done";
 // Live delivery prices (Chit Chats) for the cart and address, fetched when the buyer reaches Payment.
@@ -18,7 +26,7 @@ export type ShipQuote = { key: string; status: "idle" | "loading" | "ready" | "n
 function loadCart(): CartItem[] {
   try {
     const raw = JSON.parse(localStorage.getItem(CART_KEY) || "[]") || [];
-    return (Array.isArray(raw) ? raw : []).filter((c) => c && typeof c.id === "string" && Number(c.qty) > 0).map((c) => ({ id: c.id, qty: Number(c.qty) }));
+    return (Array.isArray(raw) ? raw : []).filter((c) => c && typeof c.id === "string" && Number(c.qty) > 0).map((c) => ({ id: c.id, qty: Number(c.qty), ...(cleanOpts(c.opts) ? { opts: cleanOpts(c.opts) } : {}) }));
   } catch {
     return [];
   }
@@ -44,9 +52,9 @@ type Store = {
   count: number;
   subtotal: number;
   inCart: (id: string) => number;
-  addToCart: (p: Painting, qty: number) => number;
-  setQty: (id: string, qty: number) => void;
-  removeLine: (id: string) => void;
+  addToCart: (p: Painting, qty: number, opts?: Record<string, string>) => number;
+  setQty: (key: string, qty: number) => void; // key: lineKey(line)
+  removeLine: (key: string) => void;
   clearCart: () => void;
   bump: number;
   cartOpen: boolean;
@@ -112,7 +120,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
   const cartEnabled = cartOnFor(shop.artist);
 
   React.useEffect(() => {
-    try { localStorage.setItem(CART_KEY, JSON.stringify(cart.filter((c) => c.qty > 0).map(({ id, qty }) => ({ id, qty })))); } catch { /* private mode */ }
+    try { localStorage.setItem(CART_KEY, JSON.stringify(itemsPayload(cart.filter((c) => c.qty > 0)))); } catch { /* private mode */ }
   }, [cart]);
 
   // Shop insights: one page view per visit (with what's in the cart), a quiet "still here" every 2 minutes while the
@@ -136,33 +144,38 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
   const lines = React.useMemo(() => cart.map((c) => ({ ...c, p: find(c.id) })).filter((c): c is CartLine => Boolean(c.p)), [cart, find]);
   const count = lines.reduce((t, c) => t + c.qty, 0);
   const subtotal = lines.reduce((t, c) => t + Number(c.p.price) * c.qty, 0);
-  const inCart = React.useCallback((id: string) => cartRef.current.find((c) => c.id === id)?.qty || 0, [cart]); // re-created when the cart changes so readers re-render
+  const inCart = React.useCallback((id: string) => cartRef.current.filter((c) => c.id === id).reduce((t, c) => t + c.qty, 0), [cart]); // re-created when the cart changes so readers re-render
 
   // Returns how many were actually added (stock may cap it).
-  const addToCart = React.useCallback((p: Painting, qty: number) => {
+  const addToCart = React.useCallback((p: Painting, qty: number, opts?: Record<string, string>) => {
     if (isAuction(p)) return 0; // bids only
-    const left = Math.min(stockOf(p), 20);
-    const before = cartRef.current.find((c) => c.id === p.id)?.qty || 0;
+    const key = lineKey({ id: p.id, qty: 0, opts });
+    const others = cartRef.current.filter((c) => c.id === p.id && lineKey(c) !== key).reduce((t, c) => t + c.qty, 0);
+    const left = Math.max(0, Math.min(stockOf(p), 20) - others);
+    const before = cartRef.current.find((c) => lineKey(c) === key)?.qty || 0;
     const after = Math.min(left, before + qty);
-    setCart((cs) => (cs.some((c) => c.id === p.id) ? cs.map((c) => (c.id === p.id ? { ...c, qty: after } : c)) : after > 0 ? [...cs, { id: p.id, qty: after }] : cs));
+    setCart((cs) => (cs.some((c) => lineKey(c) === key) ? cs.map((c) => (lineKey(c) === key ? { ...c, qty: after } : c)) : after > 0 ? [...cs, { id: p.id, qty: after, ...(opts ? { opts } : {}) }] : cs));
     setBump((b) => b + 1);
     return after - before;
   }, [setCart]);
 
-  const setQty = React.useCallback((id: string, qty: number) => setCart((cs) => cs.map((c) => (c.id === id ? { ...c, qty } : c))), [setCart]);
-  const removeLine = React.useCallback((id: string) => setCart((cs) => cs.filter((c) => c.id !== id)), [setCart]);
+  const setQty = React.useCallback((key: string, qty: number) => setCart((cs) => cs.map((c) => (lineKey(c) === key ? { ...c, qty } : c))), [setCart]);
+  const removeLine = React.useCallback((key: string) => setCart((cs) => cs.filter((c) => lineKey(c) !== key)), [setCart]);
   const clearCart = React.useCallback(() => setCart([]), [setCart]);
 
   // Keep the cart honest after the shop data loads: drop sold-out pieces, cap quantities at what's left.
   const reconcile = React.useCallback((ps: Painting[], cs: CartItem[]) => {
     const notes: string[] = [];
+    const used = new Map<string, number>(); // how many of each piece earlier lines already hold
     const next = cs.flatMap((c) => {
       const p = ps.find((x) => x.id === c.id);
       if (!p) return [];
       if (isAuction(p)) { notes.push(`“${p.title}” is now being auctioned, so it was removed. You can bid on it above the shop.`); return []; }
-      const left = stockOf(p);
-      if (left === 0) { notes.push(`“${p.title}” has sold out and was removed.`); return []; }
-      if (c.qty > left) { notes.push(`Only ${left} of “${p.title}” left, so your cart was updated.`); return [{ ...c, qty: left }]; }
+      const left = stockOf(p) - (used.get(c.id) || 0);
+      if (stockOf(p) === 0) { notes.push(`“${p.title}” has sold out and was removed.`); return []; }
+      if (left <= 0) { notes.push(`Only ${stockOf(p)} of “${p.title}” left, so your cart was updated.`); return []; }
+      if (c.qty > left) { notes.push(`Only ${stockOf(p)} of “${p.title}” left, so your cart was updated.`); used.set(c.id, stockOf(p)); return [{ ...c, qty: left }]; }
+      used.set(c.id, (used.get(c.id) || 0) + c.qty);
       return [c];
     });
     return { next, notes };

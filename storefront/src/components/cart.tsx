@@ -20,7 +20,8 @@ import {
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
-import { type CartStep, useStore } from "@/store";
+import { type CartStep, itemsPayload, lineKey, useStore } from "@/store";
+import { optsText } from "@/lib/shop";
 
 type Done = { kind: "saved" | "paid"; r: OrderResult };
 
@@ -103,17 +104,17 @@ function CartView() {
             {lines.map((c) => {
               const left = Math.min(stockOf(c.p), 20);
               return (
-                <li key={c.id} className="flex gap-3.5 py-4 first:pt-0">
+                <li key={lineKey(c)} className="flex gap-3.5 py-4 first:pt-0">
                   <img src={c.p.image} alt="" width={80} height={100} loading="lazy" className="bg-muted h-[100px] w-20 shrink-0 rounded-lg object-cover" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-display leading-snug">{c.p.title}</p>
+                      <div><p className="font-display leading-snug">{c.p.title}</p>{c.opts && <p className="text-muted-foreground mt-0.5 text-[13px]">{optsText(c.opts)}</p>}</div>
                       <span className="shrink-0 font-medium tabular-nums">{money(c.p.price * c.qty)}</span>
                     </div>
                     <p className="text-muted-foreground mt-0.5 text-[13px]">{money(c.p.price)} each · {left} available</p>
                     <div className="mt-2.5 flex items-center justify-between">
-                      <Stepper value={c.qty} min={1} max={left} onChange={(v) => setQty(c.id, v)} label={c.p.title} />
-                      <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => removeLine(c.id)}><Trash2 /> Remove</Button>
+                      <Stepper value={c.qty} min={1} max={left} onChange={(v) => setQty(lineKey(c), v)} label={c.p.title} />
+                      <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => removeLine(lineKey(c))}><Trash2 /> Remove</Button>
                     </div>
                   </div>
                 </li>
@@ -312,9 +313,9 @@ function Recap() {
         <CardContent>
           <ul className="grid gap-2">
             {lines.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 text-sm">
+              <li key={lineKey(c)} className="flex items-center gap-3 text-sm">
                 <img src={c.p.image} alt="" width={44} height={55} className="bg-muted h-[55px] w-11 rounded-md object-cover" />
-                <span className="flex-1">{c.p.title} × {c.qty}</span>
+                <span className="flex-1">{c.p.title} × {c.qty}{c.opts && <small className="text-muted-foreground block text-xs">{optsText(c.opts)}</small>}</span>
                 <b className="font-medium tabular-nums">{money(c.p.price * c.qty)}</b>
               </li>
             ))}
@@ -342,7 +343,7 @@ function PayMeView({ onDone, compact = false }: { onDone: (d: Done) => void; com
   const place = async () => {
     setBusy(true); setMsg({ text: "Saving your order…" });
     try {
-      const r = await postJson<OrderResult>(api(a, "/api/requests"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), payWith, ...shipPayload() });
+      const r = await postJson<OrderResult>(api(a, "/api/requests"), { items: itemsPayload(lines), delivery: deliveryPayload(buyer), payWith, ...shipPayload() });
       onDone({ kind: "saved", r });
     } catch (e) {
       setBusy(false); setMsg({ text: (e as Error).message, error: true });
@@ -449,7 +450,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
         return;
       }
       setMsg({ text: "Taking payment…" });
-      const r = await postJson<OrderResult>(api(a, "/api/square/pay"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), sourceId: t.token, method: kind, ...shipPayload() });
+      const r = await postJson<OrderResult>(api(a, "/api/square/pay"), { items: itemsPayload(lines), delivery: deliveryPayload(buyer), sourceId: t.token, method: kind, ...shipPayload() });
       onDone({ kind: "paid", r });
     } catch (e) {
       setState("ready"); setMsg({ text: (e as Error).message, error: true });
@@ -460,7 +461,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
   const hosted = async () => {
     setState("busy"); setMsg({ text: "Opening Square's secure page…" });
     try {
-      const r = await postJson<{ url: string; number: string; token: string }>(api(a, "/api/square/checkout"), { items: lines.map((c) => ({ id: c.id, qty: c.qty })), delivery: deliveryPayload(buyer), ...shipPayload() });
+      const r = await postJson<{ url: string; number: string; token: string }>(api(a, "/api/square/checkout"), { items: itemsPayload(lines), delivery: deliveryPayload(buyer), ...shipPayload() });
       try { sessionStorage.setItem(SQUARE_PENDING, JSON.stringify({ n: r.number, t: r.token })); } catch { /* private mode */ }
       window.location.assign(r.url);
     } catch (e) { setState("failed"); setMsg({ text: (e as Error).message, error: true }); }

@@ -27,7 +27,15 @@ export type Painting = {
   variant?: string; // this one's colour name, e.g. "Mint"
   swatch?: string; // CSS colour for its swatch, e.g. "#bcdccf"
   bestseller?: boolean; // shown first in the shop with a "Bestseller" tag
+  // Choices the buyer makes for this piece (made to order), e.g. { name: "Numbers", choices: ["Roman", "Standard"] }.
+  // They don't change the price or stock; the choice goes with the order.
+  options?: ItemOption[];
 };
+export type ItemOption = { name: string; choices: string[] };
+export const optionsOf = (p: Painting): ItemOption[] =>
+  (Array.isArray(p.options) ? p.options : []).filter((o) => o && typeof o.name === "string" && o.name.trim() && Array.isArray(o.choices) && o.choices.length > 0);
+// "Numbers: Roman · Number colour: Gold"
+export const optsText = (opts?: Record<string, string>) => (opts ? Object.entries(opts).map(([k, v]) => `${k}: ${v}`).join(" · ") : "");
 
 export type Tax = { enabled?: boolean; number?: string };
 export type Shipping = { CA?: number | string; US?: number | string; intl?: number | string; pickup?: boolean; pickupNote?: string };

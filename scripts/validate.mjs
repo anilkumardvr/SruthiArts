@@ -48,6 +48,7 @@ if (data) {
       if (typeof pc !== "object" || pc === null) errors.push(`${where}: parcel must be an object like { "weight": 1200, "l": 35, "w": 35, "h": 5 } (grams, cm)`);
       else for (const k of ["weight", "l", "w", "h"]) if (!(Number.isFinite(Number(pc[k])) && Number(pc[k]) > 0)) errors.push(`${where}: parcel.${k} must be a number above 0`);
     }
+    if (p.options !== undefined && (!Array.isArray(p.options) || p.options.some((o) => !o || typeof o.name !== "string" || !o.name.trim() || !Array.isArray(o.choices) || !o.choices.length))) errors.push(`${where}: options should be a list of { name, choices }`);
     if (p.group !== undefined && (typeof p.group !== "string" || !p.group.trim())) errors.push(`${where}: group should be the design's name`);
     if (p.swatch !== undefined && !/^#[0-9a-f]{3,8}$/i.test(String(p.swatch))) errors.push(`${where}: swatch should be a colour like #bcdccf`);
     if (p.hsCode !== undefined && !/^\d{6,10}$/.test(String(p.hsCode).replace(/\D/g, ""))) errors.push(`${where}: hsCode should be 6 to 10 digits, like 9701.91.0000`);

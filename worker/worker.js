@@ -471,6 +471,32 @@ function readWanted(body) {
   if (wanted.size > 20) throw new HttpError(400, "Please order at most 20 different pieces at a time.", "too_many");
   return wanted;
 }
+// Buyer's choices for made-to-order pieces ({ Numbers: "Roman" }), per item: [{ qty, opts }] with the same choices merged.
+function readChoices(body) {
+  const out = new Map();
+  for (const it of Array.isArray(body.items) ? body.items : []) {
+    if (!it || typeof it.id !== "string") continue;
+    const opts = it.opts && typeof it.opts === "object" ? Object.fromEntries(Object.entries(it.opts).slice(0, 6).map(([k, v]) => [clean(k, 40), clean(v, 60)])) : null;
+    const key = opts ? JSON.stringify(Object.entries(opts).sort()) : "";
+    const list = out.get(it.id) || [];
+    const same = list.find((x) => x.key === key);
+    if (same) same.qty += Math.floor(Number(it.qty)) || 0; else list.push({ key, qty: Math.floor(Number(it.qty)) || 0, opts });
+    out.set(it.id, list);
+  }
+  return out;
+}
+// Checks the choices against the item's own options; every option needs one of its listed choices.
+function checkChoices(item, opts) {
+  const options = (Array.isArray(item.options) ? item.options : []).filter((o) => o && o.name && Array.isArray(o.choices) && o.choices.length);
+  if (!options.length) return "";
+  const picked = [];
+  for (const o of options) {
+    const v = opts && opts[clean(o.name, 40)];
+    if (!v || !o.choices.map((c) => clean(c, 60)).includes(v)) throw new HttpError(400, `Please choose ${String(o.name).toLowerCase()} for “${item.title}”.`, "bad_option");
+    picked.push(`${clean(o.name, 40)}: ${v}`);
+  }
+  return picked.join(", ");
+}
 async function shippingQuote(env, request) {
   const body = await request.json().catch(() => ({}));
   const none = (reason) => json({ options: [], reason });
@@ -564,6 +590,7 @@ async function prepareCart(env, body) {
 
   const lines = [];
   const fees = [];
+  const choices = readChoices(body);
   for (const [id, qty] of wanted) {
     const { data: item } = await loadItem(env, id);
     if (item.auction) throw new HttpError(409, `“${item.title}” is being auctioned, so it can't be bought from the cart. Place a bid instead.`, "auction");
@@ -572,7 +599,13 @@ async function prepareCart(env, body) {
     if (qty > left) throw new HttpError(409, `Only ${left} of “${item.title}” left. Please lower the quantity.`, "not_enough");
     const price = Number(item.price);
     if (!(price > 0)) throw new HttpError(400, `“${item.title}” has no price yet.`, "no_price");
-    lines.push({ id, title: String(item.title).slice(0, 120), qty, price: Number(money(price)), image: item.image || "" });
+    // One line per set of choices (e.g. Roman / Gold and Standard / Black of the same clock), the choices in its title.
+    const sets = (choices.get(id) || []).filter((x) => x.qty > 0);
+    const parts = sets.length && sets.reduce((t, x) => t + x.qty, 0) === qty ? sets : [{ qty, opts: null }];
+    for (const part of parts) {
+      const picked = checkChoices(item, part.opts);
+      lines.push({ id, title: `${String(item.title).slice(0, 120)}${picked ? ` (${picked})` : ""}`.slice(0, 250), qty: part.qty, price: Number(money(price)), image: item.image || "", ...(picked ? { options: picked } : {}) });
+    }
     if (delivery) fees.push(itemShipFee(item, delivery, ship));
   }
   const subtotal = Number(money(lines.reduce((t, l) => t + l.price * l.qty, 0)));
@@ -664,7 +697,7 @@ async function placeRequest(env, request, ctx) {
   const stock = [];
   for (const l of lines) {
     const r = await decrementStock(env, l.id, l.qty, number, "Order").catch((e) => ({ ok: false, error: e.message }));
-    if (r.title) l.title = r.title;
+    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
     stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
   }
   const payUrl = payWith === "paypalme" ? `https://www.paypal.me/${encodeURIComponent(user)}/${total}${currency}` : "";
@@ -719,7 +752,7 @@ async function captureOrder(env, orderId, ctx, request) {
   const stock = [];
   for (const l of lines) {
     const r = await decrementStock(env, l.id, l.qty, orderId).catch((e) => ({ ok: false, error: e.message }));
-    if (r.title) l.title = r.title;
+    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
     stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
   }
 
@@ -803,7 +836,7 @@ async function squareCheckout(env, request, ctx) {
   const stock = [];
   for (const l of lines) {
     const r = await decrementStock(env, l.id, l.qty, number, "Card checkout").catch((e) => ({ ok: false, error: e.message }));
-    if (r.title) l.title = r.title;
+    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
     stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
   }
   const putBack = async () => { for (const l of lines) await restock(env, l.id, l.qty, number).catch(() => {}); };
@@ -956,7 +989,7 @@ async function squarePay(env, request, ctx) {
   const stock = [];
   for (const l of lines) {
     const r = await decrementStock(env, l.id, l.qty, number, "Card").catch((e) => ({ ok: false, error: e.message }));
-    if (r.title) l.title = r.title;
+    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
     stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
   }
   const putBack = async () => { for (const l of lines) await restock(env, l.id, l.qty, number).catch(() => {}); };

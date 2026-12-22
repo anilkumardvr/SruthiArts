@@ -2,8 +2,8 @@
   "image": "images/paintings/kolam-friends-clock-mint-1.webp",
   "title": "Kolam Friends Clock – Mint",
   "category": "clocks",
-  "description": "Two friends sit together on a hand-painted clock face: one strings a jasmine garland while the other strikes a pose for a selfie, framed by a kolam (muggu) and fresh banana leaves. Sruthi paints every clock by hand in acrylics on a round wooden base, then finishes it with gold Roman numerals, gilded studs and a quiet-running clock movement. Each colour is painted separately, so brushwork and small details differ a little from clock to clock, making yours one of a kind.",
-  "price": 30,
+  "description": "Two friends sit together on a hand-painted clock face: one strings a jasmine garland while the other strikes a pose for a selfie, framed by a kolam (muggu) and fresh banana leaves. Sruthi paints every clock by hand in acrylics on a round wooden base and fits a quiet-running clock movement. Make it yours: choose Roman or standard numbers, in gold or black. Each clock is painted to order, so brushwork and small details differ a little from one to the next, making yours one of a kind.",
+  "price": 40,
   "status": "available",
   "medium": "Acrylic on wood",
   "width": 30,
@@ -20,5 +20,21 @@
   "group": "Kolam Friends Clock",
   "variant": "Mint",
   "swatch": "#abc1bf",
-  "bestseller": true
+  "bestseller": true,
+  "options": [
+    {
+      "name": "Numbers",
+      "choices": [
+        "Roman",
+        "Standard"
+      ]
+    },
+    {
+      "name": "Number colour",
+      "choices": [
+        "Gold",
+        "Black"
+      ]
+    }
+  ]
 }

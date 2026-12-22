@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { FadeImage } from "@/components/fade-image";
 import { InstagramIcon, PayPalIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
-import { type Painting, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
+import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { useStore } from "@/store";
@@ -89,10 +89,31 @@ function CartBlock({ p }: { p: Painting }) {
   const left = Math.min(stockOf(p), 20);
   const [qty, setQty] = React.useState(1);
   const [added, setAdded] = React.useState(0);
+  // Made-to-order choices (numbers style, numbers colour…): the first choice of each is picked to start.
+  const options = optionsOf(p);
+  const [opts, setOpts] = React.useState<Record<string, string>>(() => Object.fromEntries(options.map((o) => [o.name, o.choices[0]])));
+  const chosen = options.length ? opts : undefined;
   const have = inCart(p.id);
   const room = left - have;
   return (
     <div className="space-y-3">
+      {options.map((o) => (
+        <div key={o.name}>
+          <p className="text-sm"><span className="text-muted-foreground">{o.name}:</span> <b className="font-medium">{opts[o.name]}</b></p>
+          <div role="radiogroup" aria-label={o.name} className="mt-2 flex flex-wrap gap-2">
+            {o.choices.map((c) => {
+              const on = opts[o.name] === c;
+              return (
+                <button key={c} type="button" role="radio" aria-checked={on} onClick={() => { setOpts((x) => ({ ...x, [o.name]: c })); setAdded(0); }}
+                  className={cn("min-h-10 rounded-full border px-4 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                    on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/60")}>
+                  {c}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
       {left > 1 && (
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground text-sm">Quantity</span>
@@ -100,10 +121,10 @@ function CartBlock({ p }: { p: Painting }) {
         </div>
       )}
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-        <Button size="lg" disabled={room < 1} onClick={() => setAdded(addToCart(p, qty))}>
+        <Button size="lg" disabled={room < 1} onClick={() => setAdded(addToCart(p, qty, chosen))}>
           {room < 1 ? (have ? "All available are in your cart" : "Sold out") : `Add to cart · ${price(p.price * Math.min(qty, room))}`}
         </Button>
-        <Button size="lg" variant="outline" onClick={() => { const want = Math.min(qty, left); if (inCart(p.id) < want) addToCart(p, want - inCart(p.id)); openCart("details"); }}>
+        <Button size="lg" variant="outline" onClick={() => { const want = Math.min(qty, left); if (inCart(p.id) < want) addToCart(p, want - inCart(p.id), chosen); openCart("details"); }}>
           Buy now
         </Button>
       </div>

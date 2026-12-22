@@ -717,6 +717,9 @@
           el("label", { class: "field" }, el("span", { text: "Caption" }), bind("description", { tag: "textarea", placeholder: "Write a caption… what inspired it, colours, story" })),
           el("div", { class: "field" }, el("span", { text: "Category" }), catChips),
           colourFields,
+          el("label", { class: "field" }, el("span", { text: "Buyer's choices (optional)" }),
+            el("textarea", { id: "options", rows: 3, placeholder: "Numbers: Roman, Standard\nNumber colour: Gold, Black", value: d._options ?? (Array.isArray(d.options) ? d.options.map((o) => `${o.name}: ${(o.choices || []).join(", ")}`).join("\n") : ""), oninput: (e) => { d._options = e.target.value; } }),
+            el("small", { text: "For pieces made to order. One per line: the choice's name, a colon, then the options separated by commas. Buyers pick one of each; it doesn't change the price." })),
           el("label", { class: "switch" }, el("input", { type: "checkbox", id: "bestseller", checked: d.bestseller === true, onchange: (e) => { d.bestseller = e.target.checked; } }), el("span", { text: "Bestseller: show first in the shop with a ★ Bestseller tag" })),
           auToggle, auFields,
           (priceRow.append(
@@ -806,6 +809,13 @@
         if (Object.keys(pv).length) item.parcel = pv; else delete item.parcel;
         if (hsCode) item.hsCode = hsCode; else delete item.hsCode;
         if (d.bestseller === true) item.bestseller = true; else delete item.bestseller;
+        if (d._options !== undefined) {
+          const opts = String(d._options).split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+            const i = l.indexOf(":");
+            return { name: (i > 0 ? l.slice(0, i) : "").trim().slice(0, 40), choices: [...new Set((i > 0 ? l.slice(i + 1) : "").split(",").map((c) => c.trim().slice(0, 60)).filter(Boolean))] };
+          }).filter((o) => o.name && o.choices.length);
+          if (opts.length) item.options = opts.slice(0, 6); else delete item.options;
+        }
         const group = String(d.group || "").trim().slice(0, 80), variant = String(d.variant || "").trim().slice(0, 40);
         if (group) { item.group = group; item.variant = variant || title; item.swatch = /^#[0-9a-f]{6}$/i.test(String(d.swatch || "")) ? d.swatch : "#e8d9b0"; }
         else { delete item.group; delete item.variant; delete item.swatch; }
