@@ -4,7 +4,7 @@ import { Copy as CopyIcon } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Badge } from "@/components/ui/badge";
 import { FadeImage } from "@/components/fade-image";
-import { categoriesOf, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, spec, stockLabel } from "@/lib/shop";
+import { cardsOf, categoriesOf, groupKey, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, siblingsOf, spec, stockLabel, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 import { DISPLAY_CURRENCIES } from "@/lib/currency";
@@ -34,7 +34,8 @@ export function Gallery() {
   const { shop, price, openPiece } = useStore();
   const [filter, setFilter] = React.useState("all");
   // Auction pieces are shown in the Auctions section instead.
-  const ps = shop.paintings.filter((p) => !isAuction(p));
+  // A design in several colours is one card (see cardsOf).
+  const ps = cardsOf(shop.paintings.filter((p) => !isAuction(p)));
   const count = (id: string) => (id === "all" ? ps.length : ps.filter((p) => p.category === id).length);
   // "All" plus every category that has something in it; an empty category's button is hidden.
   const categories = [{ id: "all", label: "All" }, ...categoriesOf(shop.artist).filter((c) => count(c.id) > 0)];
@@ -45,7 +46,7 @@ export function Gallery() {
     addEventListener("sruthiarts:filter", pick);
     return () => removeEventListener("sruthiarts:filter", pick);
   }, []);
-  const list = shop.paintings.map((p, idx) => ({ p, idx })).filter(({ p }) => !isAuction(p) && (filter === "all" || p.category === filter));
+  const list = ps.map((p) => ({ p, idx: shop.paintings.indexOf(p) })).filter(({ p }) => filter === "all" || p.category === filter);
   const ig = igHandle(shop.artist);
 
   // Framed pieces lean toward the cursor.
@@ -94,11 +95,17 @@ export function Gallery() {
           </li>
         )}
         {list.map(({ p, idx }, i) => {
-          const sold = isSold(p);
+          const members = groupKey(p) ? siblingsOf(shop.paintings, p) : [p];
+          const many = members.length > 1;
+          const sold = members.every(isSold);
           const n = photosOf(p).length;
+          const name = many ? String(p.group).trim() : p.title;
+          const prices = members.filter((m) => !isSold(m)).map((m) => m.price);
+          const low = prices.length ? Math.min(...prices) : p.price;
+          const label = many ? (sold ? "Sold out" : `${members.length} colours`) : stockLabel(p);
           return (
             <li key={p.id} className="card-in" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
-              <button type="button" onClick={() => openPiece(idx)} aria-label={`View ${p.title}, ${stockLabel(p)}`} className="group block w-full cursor-pointer text-left outline-none">
+              <button type="button" onClick={() => openPiece(idx)} aria-label={`View ${name}, ${label}`} className="group block w-full cursor-pointer text-left outline-none">
                 <div onPointerMove={lean} onPointerLeave={(e) => (e.currentTarget.style.transform = "")}
                   className={cn("frame relative rounded-sm group-focus-visible:ring-ring group-focus-visible:ring-[3px]", sold && "opacity-80 saturate-[.7]")}>
                   <FadeImage src={p.image} alt={p.alt || p.title} loading={i < 4 ? "eager" : "lazy"} width={800} height={1000} />
@@ -111,11 +118,23 @@ export function Gallery() {
                 </div>
               </button>
               <div className="mt-4 px-0.5">
-                <h3 className="font-display text-[1.1rem] leading-snug sm:text-[1.2rem]">{p.title}</h3>
+                <h3 className="font-display text-[1.1rem] leading-snug sm:text-[1.2rem]">{name}</h3>
                 {spec(p) && <p className="text-muted-foreground mt-0.5 text-[13px]">{spec(p)}</p>}
+                {many && (
+                  <ul aria-label={`Colours: ${members.map((m) => m.variant || m.title).join(", ")}`} className="mt-2 flex flex-wrap gap-1.5">
+                    {members.map((m) => (
+                      <li key={m.id}>
+                        <button type="button" title={m.variant || m.title} aria-label={`${m.variant || m.title}${isSold(m) ? " (sold out)" : ""}`}
+                          onClick={() => openPiece(shop.paintings.indexOf(m))}
+                          className={cn("block size-4 rounded-full border border-black/15 shadow-[inset_0_0_0_1.5px_rgba(255,255,255,.6)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring", isSold(m) && "opacity-35")}
+                          style={{ background: swatchOf(m) }} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-primary font-medium">{sold ? "—" : price(p.price)}</span>
-                  <Badge variant={sold ? "muted" : "success"}>{stockLabel(p)}</Badge>
+                  <span className="text-primary font-medium">{sold ? "—" : `${many && prices.some((x) => x !== low) ? "From " : ""}${price(low)}`}</span>
+                  <Badge variant={sold ? "muted" : "success"}>{label}</Badge>
                 </div>
               </div>
             </li>

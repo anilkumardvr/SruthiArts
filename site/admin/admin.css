@@ -504,3 +504,5 @@ table.bids tr.top td { font-weight: 600; }
 .font-pv-title { font-size: 1.9rem; line-height: 1.1; }
 .font-pv-title em { color: #b3263b; }
 .font-pv-sub { font-size: 1.3rem; }
+
+.swatch-field input[type="color"] { width: 64px; height: 40px; padding: 2px; border-radius: 10px; cursor: pointer; }

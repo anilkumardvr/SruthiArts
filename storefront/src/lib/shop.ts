@@ -21,6 +21,11 @@ export type Painting = {
   shipping?: { CA?: number; US?: number; IN?: number };
   // Timed auction instead of a fixed price: bids go through the checkout server, not the cart.
   auction?: { start: number; increment: number; endsAt: string; reserve?: number };
+  // Colour options: items with the same "group" (the design's name) show as one post with colour swatches, like a
+  // shirt in several colours. Each colour is still its own item with its own photos, stock and price.
+  group?: string;
+  variant?: string; // this one's colour name, e.g. "Mint"
+  swatch?: string; // CSS colour for its swatch, e.g. "#bcdccf"
 };
 
 export type Tax = { enabled?: boolean; number?: string };
@@ -119,6 +124,25 @@ export const stockOf = (p: Painting) => (p.status === "sold" ? 0 : Number.isFini
 export const isSold = (p: Painting) => stockOf(p) === 0;
 export const isAuction = (p: Painting) => Boolean(p.auction && typeof p.auction === "object");
 export const stockLabel = (p: Painting) => { const n = stockOf(p); return n === 0 ? "Sold out" : `${n} available`; };
+// Colour options. groupKey is "" for an item that stands alone.
+export const groupKey = (p?: Painting | null) => (p && typeof p.group === "string" ? p.group.trim().toLowerCase() : "");
+export const siblingsOf = (ps: Painting[], p: Painting) => { const k = groupKey(p); return k ? ps.filter((x) => groupKey(x) === k) : [p]; };
+// The member a group's card shows: the first one still for sale (shop order), else the first.
+export const leadOf = (members: Painting[]) => members.find((m) => !isSold(m)) || members[0];
+// One entry per card: lone items, and one lead per colour group (at the position of the group's first member).
+export function cardsOf(ps: Painting[]) {
+  const seen = new Set<string>();
+  const out: Painting[] = [];
+  for (const p of ps) {
+    const k = groupKey(p);
+    if (!k) { out.push(p); continue; }
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(leadOf(ps.filter((x) => groupKey(x) === k)));
+  }
+  return out;
+}
+export const swatchOf = (p: Painting) => (typeof p.swatch === "string" && /^#[0-9a-f]{3,8}$/i.test(p.swatch.trim()) ? p.swatch.trim() : "#ddd");
 export const photosOf = (p?: Painting | null) => (p && p.images && p.images.length ? p.images : [p && p.image].filter((x): x is string => Boolean(x)));
 
 export function makeMoney(currency = "CAD") {

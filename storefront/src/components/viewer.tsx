@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { FadeImage } from "@/components/fade-image";
 import { InstagramIcon, PayPalIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
-import { type Painting, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, spec, stockLabel, stockOf } from "@/lib/shop";
+import { type Painting, cardsOf, groupKey, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { useStore } from "@/store";
@@ -163,6 +163,33 @@ function Actions({ p }: { p: Painting }) {
   return null;
 }
 
+// Colour options for a design sold in several colours: tap a swatch to see that one.
+function Colours({ p }: { p: Painting }) {
+  const { shop, openPiece } = useStore();
+  const members = groupKey(p) ? siblingsOf(shop.paintings, p) : [];
+  if (members.length < 2) return null;
+  return (
+    <div>
+      <p className="text-sm"><span className="text-muted-foreground">Colour:</span> <b className="font-medium">{p.variant || p.title}</b>{isSold(p) && <span className="text-muted-foreground"> · sold out</span>}</p>
+      <div role="radiogroup" aria-label="Colour" className="mt-2.5 flex flex-wrap gap-2 sm:gap-2.5">
+        {members.map((m) => {
+          const on = m.id === p.id;
+          return (
+            <button key={m.id} type="button" role="radio" aria-checked={on} title={m.variant || m.title}
+              aria-label={`${m.variant || m.title}${isSold(m) ? ", sold out" : ""}`}
+              onClick={() => { if (!on) openPiece(shop.paintings.indexOf(m)); }}
+              className={cn("relative grid size-10 sm:size-11 place-items-center overflow-hidden rounded-full border-2 bg-card p-0.5 outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-ring",
+                on ? "border-primary scale-105 shadow-md" : "border-transparent hover:border-border")}>
+              <img src={m.image} alt="" className={cn("size-full scale-125 rounded-full object-cover", isSold(m) && "opacity-40 grayscale")} draggable={false} />
+              <span aria-hidden="true" className="absolute right-0.5 bottom-0.5 size-3 rounded-full border border-white shadow-sm" style={{ background: swatchOf(m) }} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d: number) => void; Title: typeof DialogTitle | typeof DrawerTitle; Description: typeof DialogDescription | typeof DrawerDescription }) {
   const { shop, money, price, display } = useStore();
   const sold = isSold(p);
@@ -172,7 +199,7 @@ function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d
       <div className="flex flex-col gap-4 p-5 sm:p-7">
         <div>
           <p className="text-muted-foreground text-[11px] font-medium tracking-[0.18em] uppercase">{shop.artist.name || "Sruthi"}</p>
-          <Title className="font-display mt-1.5 text-[1.75rem] leading-tight font-normal">{p.title}</Title>
+          <Title className="font-display mt-1.5 text-[1.75rem] leading-tight font-normal">{groupKey(p) && siblingsOf(shop.paintings, p).length > 1 ? String(p.group).trim() : p.title}</Title>
           {spec(p) && <p className="text-muted-foreground mt-1 text-sm">{spec(p)}</p>}
         </div>
         <Description className="text-foreground/85 text-[.97rem] leading-relaxed">{p.description}</Description>
@@ -180,6 +207,7 @@ function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d
           <p className={cn("font-display text-2xl", sold ? "text-muted-foreground text-lg italic" : "text-primary")}>{sold ? "Sold — in a private collection" : price(p.price)}{!sold && display !== "CAD" && <span className="text-muted-foreground ml-2 font-sans text-sm">approx. · {money(p.price)} CAD</span>}</p>
           {!sold && <Badge variant="success">{stockLabel(p)}</Badge>}
         </div>
+        <Colours p={p} />
         <Actions p={p} />
         <Separator className="mt-auto" />
         <div className="flex justify-between">
@@ -196,8 +224,14 @@ export function Viewer() {
   const { shop, current, openPiece, closePiece } = useStore();
   const isPhone = useIsPhone();
   const p = shop.paintings[current];
-  const n = shop.paintings.length;
-  const step = (d: number) => openPiece((current + d + n) % n);
+  // Previous / Next go card by card, so the other colours of a design are reached with its swatches.
+  const step = (d: number) => {
+    const cards = cardsOf(shop.paintings);
+    const here = shop.paintings[current];
+    const k = groupKey(here);
+    const at = Math.max(0, cards.findIndex((c) => c === here || (k && groupKey(c) === k)));
+    openPiece(shop.paintings.indexOf(cards[(at + d + cards.length) % cards.length]));
+  };
   const open = Boolean(p);
 
   // Keep the last piece on screen while the sheet animates closed.

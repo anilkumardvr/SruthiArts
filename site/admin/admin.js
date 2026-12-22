@@ -697,6 +697,17 @@
         el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
           el("input", { type: "text", placeholder: "Leave empty for the usual code (e.g. 9701.91.0000 for paintings)", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
         el("small", { text: "Weigh and measure the piece as you'd pack it. With these filled in, buyers see today's Chit Chats prices at checkout; without them, the delivery costs above are used." }));
+      // Colour options: posts sharing a design name show as one post in the shop, with a swatch for each colour.
+      const groups = [...new Set(S.items.map((x) => String(x.group || "").trim()).filter(Boolean))];
+      const swatchIn = el("input", { type: "color", id: "var-swatch", value: /^#[0-9a-f]{6}$/i.test(String(d.swatch || "")) ? d.swatch : "#e8d9b0", oninput: (e) => { d.swatch = e.target.value; } });
+      const colourFields = el("div", { class: "field" },
+        el("span", { text: "Colour options (optional)" }),
+        el("div", { class: "row2" },
+          el("label", { class: "field" }, el("span", { text: "Design name" }), bind("group", { type: "text", list: "groups", id: "var-group", maxlength: 80, placeholder: "e.g. Kolam Friends Clock" }),
+            el("datalist", { id: "groups" }, groups.map((g) => el("option", { value: g })))),
+          el("label", { class: "field" }, el("span", { text: "This colour" }), bind("variant", { type: "text", id: "var-name", maxlength: 40, placeholder: "e.g. Mint" }))),
+        el("label", { class: "field swatch-field" }, el("span", { text: "Swatch" }), swatchIn),
+        el("small", { text: "Same design in other colours? Give each colour its own post with the same design name. The shop shows them as one post where buyers tap a colour, and each colour keeps its own photos, price and stock." }));
       const catChips = el("div", { class: "cat-chips" }, cats().map((c) => el("button", { type: "button", class: "chip", "aria-pressed": String(d.category === c.id), onclick: (e) => { d.category = c.id; [...catChips.children].forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); } }, c.label)));
       renderMedia();
       body.replaceChildren(
@@ -705,6 +716,7 @@
           el("label", { class: "field" }, el("span", { text: "Title" }), bind("title", { type: "text", placeholder: "e.g. Rose Lantern", maxlength: 80 })),
           el("label", { class: "field" }, el("span", { text: "Caption" }), bind("description", { tag: "textarea", placeholder: "Write a caption… what inspired it, colours, story" })),
           el("div", { class: "field" }, el("span", { text: "Category" }), catChips),
+          colourFields,
           auToggle, auFields,
           (priceRow.append(
             el("label", { class: "field" }, el("span", { text: `Price (${S.settings.currency || "CAD"})` }), bind("price", { type: "number", inputmode: "decimal", min: 0, step: "1", placeholder: "249" })),
@@ -792,6 +804,9 @@
         if (Object.keys(ship).length) item.shipping = ship; else delete item.shipping;
         if (Object.keys(pv).length) item.parcel = pv; else delete item.parcel;
         if (hsCode) item.hsCode = hsCode; else delete item.hsCode;
+        const group = String(d.group || "").trim().slice(0, 80), variant = String(d.variant || "").trim().slice(0, 40);
+        if (group) { item.group = group; item.variant = variant || title; item.swatch = /^#[0-9a-f]{6}$/i.test(String(d.swatch || "")) ? d.swatch : "#e8d9b0"; }
+        else { delete item.group; delete item.variant; delete item.swatch; }
         for (const k of ["medium", "width", "height"]) if (item[k] === undefined) delete item[k]; // cleared on edit: remove it
         const path = `content/items/${id}.json`;
         const r = await putJson(path, item, `Admin: ${editing ? "update" : "add"} ${id}`, editing ? (await getJson(path)).sha : undefined);
