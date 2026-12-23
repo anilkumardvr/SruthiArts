@@ -182,6 +182,13 @@ test("a charge for the wrong amount is never confirmed or restocked by itself", 
   assert.equal(w.orders().length, 0); assert.equal(w.items.moon.quantity, 0); assert.equal(w.alerts.length, 1);
 });
 
+test("without WhatsApp, warnings go to the shop's email", async () => {
+  const w = world({ items: { moon: {} }, github: { put: () => reply({}, 500) } });
+  delete w.env.CALLMEBOT_PHONE;
+  await w.call("/api/square/pay", cart({ moon: 1 }));
+  assert.equal(w.emails.length, 1); assert.deepEqual(w.emails[0].to, ["shop@shop.test"]); assert.match(w.emails[0].subject, /Action needed.*stock of moon/);
+});
+
 test("Square's hosted page: paid order is confirmed once; unpaid one is released after the hold", async () => {
   const w = world({ items: { moon: {}, sea: {} } });
   const a = await w.call("/api/square/checkout", cart({ moon: 1 })), b = await w.call("/api/square/checkout", cart({ sea: 1 }));

@@ -209,7 +209,7 @@ async function holdPieces(env, lines, number, label) {
       await putBack(env, taken, number);
       if (r.short) throw new HttpError(409, r.left > 0 ? `Only ${r.left} of “${r.title}” left. Please lower the quantity. You have not been charged.` : `Sorry, “${r.title}” has just sold out. Please remove it from your cart. You have not been charged.`, r.left > 0 ? "not_enough" : "sold_out");
       console.log("hold failed", number, l.id, r.error);
-      if (r.unsure) await quietly(notifyText(env, [`Please check the stock of ${r.title || l.id}`, `A checkout (${number}) stopped while reserving it, so the shop may show one too few. Nobody was charged.`]), "whatsapp");
+      if (r.unsure) await quietly(alertOwner(env, [`Please check the stock of ${r.title || l.id}`, `A checkout (${number}) stopped while reserving it, so the shop may show one too few. Nobody was charged.`]), "whatsapp");
       throw new HttpError(503, "We couldn't reserve your pieces just now. Please try again in a moment. You have not been charged.", "stock_busy");
     }
     if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
@@ -224,7 +224,7 @@ async function putBack(env, lines, number) {
     const r = await restock(env, l.id, Number(l.qty) || 1, number).catch((e) => ({ ok: false, error: e.message }));
     if (r.ok) continue;
     console.log("restock failed", number, l.id, r.error);
-    await quietly(notifyText(env, [`Please check the stock of ${l.title || l.id}`, `Order ${number} was not completed, but ${l.qty} could not be put back on sale automatically.`]), "whatsapp");
+    await quietly(alertOwner(env, [`Please check the stock of ${l.title || l.id}`, `Order ${number} was not completed, but ${l.qty} could not be put back on sale automatically.`]), "whatsapp");
   }
 }
 
@@ -780,7 +780,7 @@ async function captureOrder(env, orderId, ctx, request) {
   catch (e) {
     // PayPal may have taken the money, so the pieces stay reserved and Sruthi checks it.
     securityLog("capture_unclear", request, { orderId, error: e.message });
-    await quietly(notifyText(env, [`Check a PayPal payment: ${orderId}`, `${expected} ${pending.currency}: PayPal didn't answer. If it was paid, send the order; if not, put the pieces back on sale in the studio.`]), "whatsapp");
+    await quietly(alertOwner(env, [`Check a PayPal payment: ${orderId}`, `${expected} ${pending.currency}: PayPal didn't answer. If it was paid, send the order; if not, put the pieces back on sale in the studio.`]), "whatsapp");
     throw new HttpError(502, UNCLEAR, "payment_unclear");
   }
   if (!res.ok || res.data.status !== "COMPLETED") await putBack(env, lines, orderId);
@@ -978,7 +978,7 @@ async function squareFinalize(env, key, ctx) {
   });
   await env.ORDERS.put(key, JSON.stringify(fresh));
   await env.ORDERS.delete(`sqhold:${fresh.number}`).catch(() => {});
-  if (gone) ctx.waitUntil(quietly(notifyText(env, [`Refund needed? ${fresh.number}`, "This buyer paid late and the piece was already sold to someone else. Check it in the studio."]), "whatsapp"));
+  if (gone) ctx.waitUntil(quietly(alertOwner(env, [`Refund needed? ${fresh.number}`, "This buyer paid late and the piece was already sold to someone else. Check it in the studio."]), "whatsapp"));
   else ctx.waitUntil(emailQuietly(env, key, fresh, "paid"));
   ctx.waitUntil(notifyWhatsApp(env, fresh).catch((e) => console.log("whatsapp failed", e.message)));
   return { order: fresh, paid: true };
@@ -1163,7 +1163,7 @@ async function settleTry(env, tryKey, ctx) {
   if (pay && pay.status === "COMPLETED") {
     // Charged, but not the amount we asked for: never put the piece back by itself; Sruthi decides.
     if (!t.told) {
-      await notifyText(env, [`Check a Square payment: ${order.number}`, `Expected ${order.amount} ${order.currency}, but Square shows a different amount. Check it in Square before sending anything.`]);
+      await alertOwner(env, [`Check a Square payment: ${order.number}`, `Expected ${order.amount} ${order.currency}, but Square shows a different amount. Check it in Square before sending anything.`]);
       await env.ORDERS.put(tryKey, JSON.stringify({ ...t, told: true }));
     }
     return "mismatch";
@@ -1516,6 +1516,13 @@ async function notifyText(env, lines) {
     });
     if (!res.ok) throw new Error(`WhatsApp Cloud API ${res.status}`);
   }
+}
+// Something needs a person (check a payment, a refund, stock): WhatsApp when it's set up, else the shop's email.
+async function alertOwner(env, lines) {
+  if ((env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY) || (env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_TO)) return notifyText(env, lines);
+  const to = (await getSettings(env)).email;
+  if (!validEmail(to)) throw new Error("no WhatsApp or shop email to alert");
+  await sendEmail(env, String(to).trim(), `Action needed: ${lines[0]}`, lines.join("\n\n"));
 }
 // Shop settings (currency, delivery fees, PayPal), kept a minute in memory for bid notifications.
 let settingsMemo = null;
