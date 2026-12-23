@@ -1000,7 +1000,7 @@
       (o.stock || []).some((s) => s.left === null) || o.stockError ? el("p", { class: "warn", text: "Stock wasn't updated automatically for this order. Adjust it on the post." }) : null,
       isAwaiting(o) ? (() => {
         const box = el("div", { class: "await-box" });
-        const cardWin = o.payment === "auction" && Boolean(o.square || (S.settings.square && S.settings.square.enabled));
+        const cardWin = o.payment === "auction" && Boolean(o.square || (!o.payUrl && S.settings.square && S.settings.square.enabled)); // payUrl: sent to PayPal before Square took over, so it is still marked paid by hand
         const intro = cardWin
           ? el("p", {}, `Won at auction by ${o.buyer && o.buyer.name}${o.rank > 1 ? ` (offered as bidder #${o.rank})` : ""}. They were emailed a link to pay `, el("b", { text: orderMoney(o.amount, o.currency) }), `${o.shipping ? "" : " plus delivery"} by card on Square. This confirms by itself once they pay. Nothing to do.`)
           : o.payment === "auction"
