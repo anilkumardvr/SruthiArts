@@ -14,6 +14,11 @@ keep_vars = true
 #   { pattern = "api.sruthiarts.com", custom_domain = true },
 # ]
 
+# Every deploy (Cloudflare Workers Builds, GitHub Actions or `npx wrangler deploy`) runs the checkout tests first.
+# If one fails, the deploy stops and the working version stays live. Needs Node 22.15 or newer.
+[build]
+command = "node --test worker.test.mjs"
+
 # Keep Worker logs (free plan: 3 days) so security events can be searched in the dashboard:
 # Cloudflare → Workers → sruthiarts-checkout → Logs, filter on "security".
 [observability]
