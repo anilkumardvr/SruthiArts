@@ -239,7 +239,7 @@ function BidPanel({ p, st, now, onState }: { p: Painting; st: AuctionState; now:
         Bidding as <b className="text-foreground">{bidder.name}</b> ({bidder.email}).{" "}
         <button type="button" className="text-primary underline underline-offset-4" onClick={() => { saveBidder(null); setBidder(null); setMsg(null); }}>Not you?</button>
       </p>
-      <p className="text-muted-foreground text-xs leading-relaxed">Bids can't be taken back. A bid in the last 2 minutes adds 2 minutes. If you win, you get an email with a link to pay within 48 hours; delivery is added when you pay.</p>
+      <p className="text-muted-foreground text-xs leading-relaxed">Bids can't be taken back. A bid in the last 2 minutes adds 2 minutes. If you win, you get an email with a link to pay within 48 hours; delivery, and GST/HST for addresses in Canada, are added when you pay.</p>
     </form>
   );
 }
@@ -303,7 +303,7 @@ const BID_STEPS = [
   { title: "Confirm your email", text: "Enter your name and email, and we’ll email you a 6-digit code. You only need to do this once every 30 days on each device." },
   { title: "Place your bid", text: "Bid at least the minimum shown. Bids update live, and we’ll email you if someone outbids you so you can bid again." },
   { title: "The final minutes", text: "A bid in the last 2 minutes adds 2 more, so everyone gets a fair chance to respond. Some pieces have a reserve price they must reach to sell." },
-  { title: "Win and pay", text: "When the timer ends, the highest bidder gets an email with a link to pay within 48 hours. Delivery is added when you pay." },
+  { title: "Win and pay", text: "When the timer ends, the highest bidder gets an email with a link to pay within 48 hours. Delivery, and GST/HST for addresses in Canada, are added when you pay." },
 ];
 function HowBidding() {
   return (

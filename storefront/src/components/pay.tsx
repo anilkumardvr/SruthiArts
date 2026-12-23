@@ -12,7 +12,7 @@ import { PayPalIcon } from "@/components/icons";
 import { Field, loadPayPal } from "@/components/cart";
 import { petals } from "@/components/effects";
 import {
-  type Buyer, ApiError, COUNTRIES, api, countryName, deliveryPayload, emptyBuyer, getJson, loadSavedBuyer, makeMoney, postJson, regionsFor, validCheckoutApi, validateBuyer,
+  type Buyer, ApiError, COUNTRIES, api, countryName, deliveryPayload, emptyBuyer, getJson, loadSavedBuyer, makeMoney, postJson, regionsFor, taxFor, validCheckoutApi, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -24,7 +24,7 @@ type PayInfo = {
   items: { id: string; title: string; qty: number; price: number; image: string }[];
   subtotal: number; amount: number; currency: string; payBy: string; name: string; email: string;
   ship: { CA: number; US: number; intl: number; pickup: boolean; pickupNote: string };
-  mode: "square" | "paypal" | "paypalme"; paypalClientId?: string;
+  addTax?: boolean; mode: "square" | "paypal" | "paypalme"; paypalClientId?: string;
 };
 const parseHash = () => { const m = location.hash.match(/^#pay\/(SA-[A-Z0-9]{4,16})\/([A-Za-z0-9_-]{10,64})$/); return m ? { number: m[1], token: m[2] } : null; };
 
@@ -45,7 +45,8 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
   const [busy, setBusy] = React.useState(false);
   const box = React.useRef<HTMLDivElement>(null);
   const fee = b.method === "pickup" ? 0 : b.country === "CA" ? info.ship.CA : b.country === "US" ? info.ship.US : info.ship.intl;
-  const total = info.subtotal + fee;
+  const tax = info.addTax ? taxFor(a, b, info.subtotal + fee) : { amount: 0, label: "" };
+  const total = Math.round((info.subtotal + fee + tax.amount) * 100) / 100;
   const regions = regionsFor(b.country);
   const set = (k: keyof Buyer) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { const v = e.target.value; setB((x) => ({ ...x, [k]: v })); setErr(null); };
   const inv = (k: keyof Buyer) => (err && err[0] === k ? true : undefined);
@@ -143,6 +144,7 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
           <dl className="bg-muted/60 space-y-1.5 rounded-2xl p-4 text-sm">
             <div className="flex justify-between"><dt className="text-muted-foreground">Winning bid</dt><dd>{money(info.subtotal)}</dd></div>
             <div className="flex justify-between"><dt className="text-muted-foreground">{b.method === "pickup" ? "Pickup" : "Delivery"}</dt><dd>{fee ? money(fee) : "Free"}</dd></div>
+            {tax.amount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">{tax.label}</dt><dd>{money(tax.amount)}</dd></div>}
             <Separator className="my-2" />
             <div className="flex justify-between text-base font-semibold"><dt>Total</dt><dd data-testid="pay-total">{money(total)} {info.currency}</dd></div>
           </dl>

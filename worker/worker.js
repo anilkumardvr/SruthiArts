@@ -1612,6 +1612,7 @@ async function awardAuction(env, cfg, offer) {
       delivery: { method: "ship", name: offer.name, email: offer.email, phone: "", note: "", address: null, legacy: "Address not given yet" },
       addressText: "Address not given yet", buyer: { name: offer.name, email: offer.email },
       stock: [], stockTaken: false, status: "awaiting", tracking: "", createdAt: iso(now), payBy: iso(now + PAY_WINDOW_MS), payToken: randomToken(),
+      addTax: true, // GST/HST is added for Canadian addresses (wins from before this was announced keep their quoted total)
     };
     const key = orderKey(now, number);
     await env.ORDERS.put(key, JSON.stringify(order));
@@ -1629,7 +1630,7 @@ async function awardAuction(env, cfg, offer) {
     ? `Congratulations! You won the auction for “${cfg.title}” with your bid of ${fmtMoney(offer.amount, currency)}.`
     : `Good news: “${cfg.title}” is now offered to you at your bid of ${fmtMoney(offer.amount, currency)}, because the winning bidder didn't complete payment.`;
   await quietly(sendEmail(env, offer.email, offer.rank === 1 ? `You won “${cfg.title}” — please pay within 48 hours` : `“${cfg.title}” is yours if you'd like it`,
-    `Hi ${offer.name},\n\n${intro}\n\nPlease pay within 48 hours (by ${deadline}). Choose delivery or pickup and pay here:\n${payUrl}\n\nWith delivery: ${totals.join(" · ")}.${ship.pickup ? ` Pickup is free: ${fmtMoney(offer.amount, currency)}.` : ""}\n\nThis link is just for you, so please don't share it.\n\nYour order number is ${number}.\n\nThank you for supporting my art!\nSruthi`), "winner email");
+    `Hi ${offer.name},\n\n${intro}\n\nPlease pay within 48 hours (by ${deadline}). Choose delivery or pickup and pay here:\n${payUrl}\n\nWith delivery: ${totals.join(" · ")}.${settings.tax && settings.tax.enabled && order.addTax ? " GST/HST is added for addresses in Canada." : ""}${ship.pickup ? ` Pickup is free: ${fmtMoney(offer.amount, currency)}.` : ""}\n\nThis link is just for you, so please don't share it.\n\nYour order number is ${number}.\n\nThank you for supporting my art!\nSruthi`), "winner email");
   await quietly(notifyText(env, [`Auction ${offer.rank === 1 ? "won" : `offered to bidder #${offer.rank}`}: ${cfg.title}`, `${fmtMoney(offer.amount, currency)} by ${offer.name} (${offer.email})`, `Order ${number}, awaiting payment until ${deadline}`, stock.ok ? "Piece marked sold." : "Piece NOT marked sold — check the studio."]), "whatsapp");
   return { number };
 }
@@ -1721,7 +1722,7 @@ async function paySummary(env, number, token) {
     number, status: order.status, cancelReason: order.cancelReason || "", items: order.items.map((l) => ({ id: l.id, title: l.title, qty: l.qty, price: l.price, image: l.image })),
     subtotal: order.subtotal, shipping: order.shipping, amount: Number(order.amount), currency: order.currency, payBy: order.payBy,
     name: order.buyer && order.buyer.name, email: order.buyer && order.buyer.email, delivery: order.delivery && order.delivery.address ? order.delivery : null,
-    ship: shippingOf(settings), mode, paypalClientId: mode === "paypal" ? env.PAYPAL_CLIENT_ID : undefined, payUrl: order.payUrl || "",
+    ship: shippingOf(settings), addTax: Boolean(order.addTax), mode, paypalClientId: mode === "paypal" ? env.PAYPAL_CLIENT_ID : undefined, payUrl: order.payUrl || "",
   });
 }
 // Saves where it goes and works out the total with the delivery fee (the server decides, as for the cart).
@@ -1733,7 +1734,9 @@ async function setPayDelivery(env, found, raw) {
   const delivery = readDelivery({ ...raw, email: order.buyer.email }, ship);
   const shipping = Number(money(feeFor(delivery, ship)));
   const subtotal = Number(money(order.subtotal));
-  Object.assign(order, { delivery, addressText: addressText(delivery), shipping, amount: money(subtotal + shipping), updatedAt: iso(Date.now()) });
+  const tax = order.addTax ? taxOf(settings, delivery, subtotal + shipping) : null;
+  for (const k of ["tax", "taxLabel", "taxNumber"]) delete order[k]; // the address may have changed
+  Object.assign(order, { delivery, addressText: addressText(delivery), shipping, ...taxRec(tax), amount: money(subtotal + shipping + (tax ? tax.amount : 0)), updatedAt: iso(Date.now()) });
   const user = payModeFor(env, settings) === "square" ? "" : paypalMeUser(settings.paypal);
   order.payUrl = user ? `https://www.paypal.me/${encodeURIComponent(user)}/${order.amount}${order.currency}` : "";
   await env.ORDERS.put(key, JSON.stringify(order));
@@ -1745,6 +1748,7 @@ async function auctionSquareLink(env, key, order, settings) {
   const { number, currency, delivery } = order;
   const lineItems = [{ name: `Auction: ${order.items[0].title}`.slice(0, 255), quantity: "1", base_price_money: { amount: cents(order.subtotal), currency } }];
   if (order.shipping > 0) lineItems.push({ name: `Delivery (${countryLabel(delivery.address.country)})`, quantity: "1", base_price_money: { amount: cents(order.shipping), currency } });
+  if (order.tax > 0) lineItems.push({ name: order.taxNumber ? `${order.taxLabel} · GST/HST no. ${order.taxNumber}` : order.taxLabel, quantity: "1", base_price_money: { amount: cents(order.tax), currency } });
   const live = env.SQUARE_ENV === "production";
   const res = await square(env, "POST", "/v2/online-checkout/payment-links", {
     idempotency_key: crypto.randomUUID(),
@@ -1785,7 +1789,7 @@ async function payCreatePaypal(env, request, number) {
   const l = order.items[0];
   const unit = {
     reference_id: "auction", custom_id: `auction|${number}`, description: `Auction: ${l.title}`.slice(0, 127),
-    amount: { currency_code: order.currency, value: order.amount, breakdown: { item_total: { currency_code: order.currency, value: money(order.subtotal) }, shipping: { currency_code: order.currency, value: money(order.shipping) } } },
+    amount: { currency_code: order.currency, value: order.amount, breakdown: { item_total: { currency_code: order.currency, value: money(order.subtotal) }, shipping: { currency_code: order.currency, value: money(order.shipping) }, ...(order.tax > 0 ? { tax_total: { currency_code: order.currency, value: money(order.tax) } } : {}) } },
     items: [{ name: l.title.slice(0, 127), sku: l.id.slice(0, 127), quantity: "1", unit_amount: { currency_code: order.currency, value: money(l.price) }, category: "PHYSICAL_GOODS" }],
   };
   const d = order.delivery;
