@@ -946,16 +946,17 @@
     const p = o.payer || {};
     const has = p.name || p.email || p.captureId;
     const et = o.payment === "etransfer";
-    const head = et ? "Payer (e-Transfer)" : o.payment === "square" ? "Payer (Square)" : "Payer (PayPal)";
+    const sq = o.payment === "square" || Boolean(o.square);
+    const head = et ? "Payer (e-Transfer)" : sq ? "Payer (Square)" : "Payer (PayPal)";
     const box = el("section", { class: "payer" }, el("h4", { text: head }));
     const show = () => box.replaceChildren(...[el("h4", { text: head }),
       has ? el("dl", {},
         el("div", {}, el("dt", { text: "Name" }), el("dd", { text: p.name || "—" })),
-        et ? null : el("div", {}, el("dt", { text: o.payment === "square" ? "Email" : "PayPal email" }), el("dd", {}, p.email ? el("a", { href: `mailto:${p.email}` }, p.email) : "—")),
+        et ? null : el("div", {}, el("dt", { text: sq ? "Email" : "PayPal email" }), el("dd", {}, p.email ? el("a", { href: `mailto:${p.email}` }, p.email) : "—")),
         p.card ? el("div", {}, el("dt", { text: "Card" }), el("dd", { text: p.card })) : null,
-        el("div", {}, el("dt", { text: et ? "Reference" : o.payment === "square" ? "Square payment ID" : "Transaction ID" }), el("dd", {}, p.captureId ? el("code", { text: p.captureId }) : "—", p.captureId ? el("button", { type: "button", class: "link", onclick: () => copyText(p.captureId, "Transaction ID copied") }, "Copy") : null)))
+        el("div", {}, el("dt", { text: et ? "Reference" : sq ? "Square payment ID" : "Transaction ID" }), el("dd", {}, p.captureId ? el("code", { text: p.captureId }) : "—", p.captureId ? el("button", { type: "button", class: "link", onclick: () => copyText(p.captureId, "Transaction ID copied") }, "Copy") : null)))
         : el("p", { class: "muted", text: "Not recorded." }),
-      o.payment !== "paypal" && o.payment !== "square" ? el("button", { type: "button", class: "link", onclick: () => box.replaceChildren(el("h4", { text: head }), payerFields(o, "Save payer", (payer) => setOrder(o, { payer }, "Payer saved"))) }, has ? "Edit" : et ? "Add sender" : "Add from PayPal") : null].filter(Boolean));
+      o.payment !== "paypal" && !sq ? el("button", { type: "button", class: "link", onclick: () => box.replaceChildren(el("h4", { text: head }), payerFields(o, "Save payer", (payer) => setOrder(o, { payer }, "Payer saved"))) }, has ? "Edit" : et ? "Add sender" : "Add from PayPal") : null].filter(Boolean));
     show();
     return box;
   }
@@ -999,7 +1000,10 @@
       (o.stock || []).some((s) => s.left === null) || o.stockError ? el("p", { class: "warn", text: "Stock wasn't updated automatically for this order. Adjust it on the post." }) : null,
       isAwaiting(o) ? (() => {
         const box = el("div", { class: "await-box" });
-        const intro = o.payment === "auction"
+        const cardWin = o.payment === "auction" && Boolean(o.square || (S.settings.square && S.settings.square.enabled));
+        const intro = cardWin
+          ? el("p", {}, `Won at auction by ${o.buyer && o.buyer.name}${o.rank > 1 ? ` (offered as bidder #${o.rank})` : ""}. They were emailed a link to pay `, el("b", { text: orderMoney(o.amount, o.currency) }), `${o.shipping ? "" : " plus delivery"} by card on Square. This confirms by itself once they pay. Nothing to do.`)
+          : o.payment === "auction"
           ? el("p", {}, `Won at auction by ${o.buyer && o.buyer.name}${o.rank > 1 ? ` (offered as bidder #${o.rank})` : ""}. They were emailed a link to pay `, el("b", { text: orderMoney(o.amount, o.currency) }), " plus delivery. Check PayPal for ", el("b", { text: o.number }), ".")
           : o.payment === "square"
             ? el("p", {}, "Customer is paying ", el("b", { text: orderMoney(o.amount, o.currency) }), " by card on Square. This confirms by itself once they pay; if they don't finish within an hour, it's cancelled and the pieces go back on sale. Nothing to do.")
@@ -1007,7 +1011,7 @@
             ? el("p", {}, "Customer was asked to send an Interac e-Transfer of ", el("b", { text: orderMoney(o.amount, o.currency) }), ` to ${o.payTo || "your e-Transfer email"}. When it arrives in the bank (look for `, el("b", { text: o.number }), " in the message, or their name), mark it paid. The pieces are reserved until then.")
             : el("p", {}, "Customer was sent to your PayPal.me to pay ", el("b", { text: orderMoney(o.amount, o.currency) }), ". When it shows in PayPal (look for ", el("b", { text: o.number }), " or their name), mark it paid. The pieces are reserved until then.");
         const due = el("p", { class: "due" }, `Cancelled automatically ${inTime(deadlineOf(o))} if not paid (${new Date(deadlineOf(o)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}).`);
-        const actions = o.payment === "square" ? null : el("div", { class: "two" },
+        const actions = o.payment === "square" || cardWin ? null : el("div", { class: "two" },
           el("button", { type: "button", class: "btn", onclick: () => box.replaceChildren(intro, payerFields(o, "Mark paid", (payer) => setOrder(o, { status: "new", payer }, "Marked as paid 💰"))) }, "Mark paid…"),
           o.payment === "etransfer" ? null : el("a", { class: "btn light", href: "https://www.paypal.com/myaccount/activities/", target: "_blank", rel: "noopener" }, "Open PayPal"));
         box.append(...[intro, due, actions].filter(Boolean));
@@ -1018,7 +1022,7 @@
       el("div", { class: "ofoot" },
         o.status === "cancelled"
           ? el("button", { type: "button", class: "link", onclick: () => setOrder(o, { status: "new" }, "Order restored") }, "Restore order")
-          : el("button", { type: "button", class: "link muted", onclick: () => { if (confirm(o.payment === "auction" ? `Cancel ${o.number}? The piece stays sold; you can offer it to the next bidder in Auctions.` : isAwaiting(o) ? `Cancel ${o.number}? The reserved pieces go back on sale.` : `Mark ${o.number} as cancelled? Refund the customer in PayPal first. Pieces from a PayPal.me order go back on sale.`)) setOrder(o, { status: "cancelled" }, "Order cancelled"); } }, o.payment === "auction" && isAwaiting(o) ? "Cancel (not paid)" : isAwaiting(o) ? "Cancel (not paid) and put pieces back" : "Cancel order")),
+          : el("button", { type: "button", class: "link muted", onclick: () => { if (confirm(o.payment === "auction" ? `Cancel ${o.number}? The piece stays sold; you can offer it to the next bidder in Auctions.` : isAwaiting(o) ? `Cancel ${o.number}? The reserved pieces go back on sale.` : `Mark ${o.number} as cancelled? Refund the customer first (card payments: in Square). Pieces held for the order go back on sale.`)) setOrder(o, { status: "cancelled" }, "Order cancelled"); } }, o.payment === "auction" && isAwaiting(o) ? "Cancel (not paid)" : isAwaiting(o) ? "Cancel (not paid) and put pieces back" : "Cancel order")),
       o.status === "cancelled" && o.cancelReason ? el("p", { class: "muted", style: "margin:0;font-size:.85rem", text: `Cancelled: ${o.cancelReason}.` }) : null);
   }
 
@@ -1400,7 +1404,7 @@
         if (clean.etransfer.enabled && (clean.currency || "CAD") !== "CAD") return toast("Interac e-Transfer only works in Canadian dollars. Set the currency to CAD, or switch e-Transfer off.", "err");
       }
       if (clean.checkoutApi && clean.checkoutMode === "paypal" && !clean.paypalClientId) return toast("Automatic checkout needs the PayPal client ID. Add it, or choose PayPal.me link.", "err");
-      if (clean.checkoutApi && clean.checkoutMode === "paypalme" && !clean.paypal) return toast("Add your PayPal.me username so customers can pay.", "err");
+      if (clean.checkoutApi && clean.checkoutMode === "paypalme" && !clean.paypal && !(clean.square && clean.square.enabled)) return toast("Switch on card checkout (Square) so customers can pay.", "err");
       const r = await putJson("content/settings.json", clean, "Admin: update settings", sha);
       S.settings = clean; S.settingsSha = r.content.sha; S.dirty = false;
       toast("Settings saved"); render(true);
@@ -1415,8 +1419,8 @@
     const api = (d.checkoutApi || "").replace(/\/+$/, "");
     if (api) fetch(api + "/").then((r) => r.json()).then((h) => { status.textContent = h.square ? `Checkout server: Square connected (${h.squareEnv === "production" ? "live payments" : "sandbox — test payments only"}).` : "Checkout server: Square keys not added yet (see docs/SETUP.md → Square)."; }).catch(() => {});
     return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Card checkout (Square)" }),
-      el("p", { class: "muted", style: "margin:0", text: "Buyers in Canada and the US pay by card, Apple Pay or Google Pay on Square's secure page and get 'Payment successful' straight away. Paid orders arrive by themselves; unpaid ones are released after an hour. Buyers elsewhere still use PayPal." }),
-      el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.square && d.square.enabled), onchange: (e) => { sq().enabled = e.target.checked; dirty(); } }), el("span", { text: "Offer card checkout (Square) to Canada and the US" })),
+      el("p", { class: "muted", style: "margin:0", text: "Buyers and auction winners pay by card, Apple Pay or Google Pay through Square. Paid orders arrive by themselves. This is the shop's only way to pay, so switching it off turns the cart off." }),
+      el("label", { class: "switch" }, el("input", { type: "checkbox", checked: Boolean(d.square && d.square.enabled), onchange: (e) => { sq().enabled = e.target.checked; dirty(); } }), el("span", { text: "Take card payments with Square" })),
       status);
   }
 

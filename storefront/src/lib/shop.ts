@@ -112,9 +112,9 @@ export const DEFAULT_PAGES = {
     heading: "How to buy",
     steps: [
       { title: "Choose a piece", text: "Open anything marked Available to see its size, medium, price and how many are left." },
-      { title: "Pay with PayPal", text: "Tap “Buy with PayPal” on the piece. The price is already filled in." },
-      { title: "Send your payment details", text: "After paying, message @sruthi_artss on Instagram with the piece’s name, your PayPal transaction ID or a screenshot of the receipt, and your delivery address." },
-      { title: "Get your confirmation", text: "Sruthi checks the payment, confirms your order and lets you know when it ships." },
+      { title: "Enter your delivery details", text: "Add your name, email and address. The delivery fee is shown before you pay." },
+      { title: "Pay securely", text: "Pay by card, Apple Pay or Google Pay. Your order number appears as soon as the payment goes through." },
+      { title: "Sruthi ships it", text: "Sruthi packs your order and lets you know when it ships." },
     ],
   },
   contact: { heading: "Questions or commissions", text: "For questions about a piece, custom commissions or delivery, message Sruthi directly." },
@@ -197,6 +197,8 @@ export const payMode = (a: Artist) => (a.checkoutMode === "paypal" ? "paypal" : 
 export const validCheckoutApi = (a: Artist) => { const url = a.checkoutApi || ""; return /^https:\/\//.test(url) && !/paypal\.(me|com)/i.test(url); };
 export function checkoutReady(a: Artist) {
   if (!validCheckoutApi(a)) return false;
+  // Square on its own is enough; PayPal is optional.
+  if (a.square?.enabled === true && (!a.square.testOnly || cartTest) && ["CAD", "USD"].includes(a.currency || "CAD")) return true;
   return payMode(a) === "paypal" ? /^[A-Za-z0-9_-]{40,}$/.test(a.paypalClientId || "") : Boolean(cleanPaypalUser(a.paypal));
 }
 export const api = (a: Artist, path: string) => (a.checkoutApi || "").replace(/\/+$/, "") + path;

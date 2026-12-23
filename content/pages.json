@@ -51,15 +51,15 @@
       },
       {
         "title": "Enter your delivery details",
-        "text": "Add your name, email and address, or choose free pickup. The delivery fee is shown before you pay."
+        "text": "Add your name, email and address. The delivery fee is shown before you pay."
       },
       {
-        "title": "Pay on PayPal",
-        "text": "Place your order to reserve your pieces, then pay the exact total on PayPal with your PayPal account or any card. Add your order number in the PayPal note."
+        "title": "Pay securely",
+        "text": "Pay by card, Apple Pay or Google Pay. Your order number appears as soon as the payment goes through."
       },
       {
         "title": "Sruthi ships it",
-        "text": "Once the payment arrives, Sruthi packs your order and ships it to you, or messages you to arrange the pickup."
+        "text": "Sruthi packs your order, ships it to you and emails you when it's on its way."
       }
     ]
   },

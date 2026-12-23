@@ -596,7 +596,7 @@ function SquareReturnView({ state }: { state: { checking: boolean; payUrl?: stri
   return (
     <div className="flex flex-col items-center gap-3 py-6 text-center">
       <h3 className="font-display text-2xl">{state.error ? "Something went wrong" : "Payment not received yet"}</h3>
-      <p className="text-muted-foreground text-sm">{state.error || "We haven't received your payment, so nothing has been charged and your order isn't confirmed. Your pieces are held for an hour."}</p>
+      <p className="text-muted-foreground text-sm">{state.error || "We haven't received your payment, so nothing has been charged and your order isn't confirmed. Your pieces are still held for you for now."}</p>
       {state.payUrl && <Button asChild size="lg" className="w-full"><a href={state.payUrl}><CreditCard /> Return to payment</a></Button>}
       {ig && <p className="text-muted-foreground text-sm">Questions? Message <a className="text-primary underline underline-offset-4" href={igUrl(shop.artist)} target="_blank" rel="noopener">@{ig}</a>.</p>}
       <Button variant="outline" onClick={closeCart}>Close</Button>

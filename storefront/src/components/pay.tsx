@@ -12,7 +12,7 @@ import { PayPalIcon } from "@/components/icons";
 import { Field, loadPayPal } from "@/components/cart";
 import { petals } from "@/components/effects";
 import {
-  type Buyer, ApiError, COUNTRIES, PROVINCES, STATES, api, countryName, deliveryPayload, emptyBuyer, getJson, loadSavedBuyer, makeMoney, postJson, validCheckoutApi, validateBuyer,
+  type Buyer, ApiError, COUNTRIES, api, countryName, deliveryPayload, emptyBuyer, getJson, loadSavedBuyer, makeMoney, postJson, regionsFor, validCheckoutApi, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -24,7 +24,7 @@ type PayInfo = {
   items: { id: string; title: string; qty: number; price: number; image: string }[];
   subtotal: number; amount: number; currency: string; payBy: string; name: string; email: string;
   ship: { CA: number; US: number; intl: number; pickup: boolean; pickupNote: string };
-  mode: "paypal" | "paypalme"; paypalClientId?: string;
+  mode: "square" | "paypal" | "paypalme"; paypalClientId?: string;
 };
 const parseHash = () => { const m = location.hash.match(/^#pay\/(SA-[A-Z0-9]{4,16})\/([A-Za-z0-9_-]{10,64})$/); return m ? { number: m[1], token: m[2] } : null; };
 
@@ -46,7 +46,7 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
   const box = React.useRef<HTMLDivElement>(null);
   const fee = b.method === "pickup" ? 0 : b.country === "CA" ? info.ship.CA : b.country === "US" ? info.ship.US : info.ship.intl;
   const total = info.subtotal + fee;
-  const regions = b.country === "CA" ? PROVINCES : b.country === "US" ? STATES : null;
+  const regions = regionsFor(b.country);
   const set = (k: keyof Buyer) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { const v = e.target.value; setB((x) => ({ ...x, [k]: v })); setErr(null); };
   const inv = (k: keyof Buyer) => (err && err[0] === k ? true : undefined);
   const piece = info.items[0];
@@ -55,10 +55,12 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
     e.preventDefault();
     const bad = validateBuyer(b);
     if (bad) { setErr(bad); document.getElementById(`w-${bad[0]}`)?.focus(); return; }
-    if (info.mode === "paypalme") {
+    if (info.mode !== "paypal") {
       setBusy(true); setMsg(null);
       try {
         const r = await postJson<{ payUrl: string }>(api(a, `/api/pay/${number}/delivery`), { t: token, delivery: deliveryPayload(b) });
+        // Square's secure page; it comes back to /?paid=… and the shop confirms the payment there.
+        if (info.mode === "square") { setMsg({ text: "Opening Square's secure page…" }); window.location.assign(r.payUrl); return; }
         setPayUrl(r.payUrl); setStage("pay");
       } catch (e2) { setMsg({ text: (e2 as Error).message, error: true }); } finally { setBusy(false); }
     } else setStage("pay");
@@ -123,10 +125,10 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
                 </NativeSelect>
               </Field>
               <Field id="w-line1" label="Street address"><Input id="w-line1" autoComplete="address-line1" value={b.line1} onChange={set("line1")} aria-invalid={inv("line1")} /></Field>
-              <Field id="w-line2" label="Apartment, suite, unit (optional)"><Input id="w-line2" autoComplete="address-line2" value={b.line2} onChange={set("line2")} /></Field>
+              <Field id="w-line2" label="Apartment, suite or unit number"><Input id="w-line2" autoComplete="address-line2" value={b.line2} onChange={set("line2")} aria-invalid={inv("line2")} /></Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field id="w-city" label="City"><Input id="w-city" autoComplete="address-level2" value={b.city} onChange={set("city")} aria-invalid={inv("city")} /></Field>
-                <Field id="w-postal" label={b.country === "US" ? "ZIP code" : "Postal code"}><Input id="w-postal" autoComplete="postal-code" value={b.postal} onChange={set("postal")} aria-invalid={inv("postal")} /></Field>
+                <Field id="w-postal" label={b.country === "US" ? "ZIP code" : b.country === "IN" ? "PIN code" : "Postal code"}><Input id="w-postal" autoComplete="postal-code" value={b.postal} onChange={set("postal")} aria-invalid={inv("postal")} /></Field>
               </div>
               {regions ? (
                 <Field id="w-region" label={b.country === "CA" ? "Province" : "State"}>
@@ -191,7 +193,7 @@ export function WinnerPay() {
       <p className="py-6 text-center">{info.status === "cancelled" ? "This order was cancelled because payment didn't arrive within 48 hours. Please message Sruthi if you'd still like the piece." : `Order ${info.number} is paid (${money(info.amount)}). Thank you!`}</p>
     ) : <PayBody number={target.number} token={target.token} info={info} onDone={(m) => { setDone(m); petals(); }} />;
   const T = isPhone ? DrawerTitle : DialogTitle, D = isPhone ? DrawerDescription : DialogDescription;
-  const inner = <div className="p-5 sm:p-7"><T className="font-display mb-1 text-2xl font-normal">Pay for your auction win</T><D className="text-muted-foreground mb-5 text-sm">Choose delivery or pickup, then pay securely with PayPal.</D>{content}</div>;
+  const inner = <div className="p-5 sm:p-7"><T className="font-display mb-1 text-2xl font-normal">Pay for your auction win</T><D className="text-muted-foreground mb-5 text-sm">Enter your delivery details, then pay securely{info?.mode === "square" ? " by card, Apple Pay or Google Pay" : info ? " with PayPal" : ""}.</D>{content}</div>;
   if (isPhone) return <Drawer repositionInputs={false} open onOpenChange={(o) => !o && close()}><DrawerContent className="max-h-[94dvh]"><div className="min-h-0 overflow-y-auto overscroll-contain">{inner}</div></DrawerContent></Drawer>;
   return <Dialog open onOpenChange={(o) => !o && close()}><DialogContent className="max-h-[92dvh] overflow-y-auto p-0 sm:max-w-lg">{inner}</DialogContent></Dialog>;
 }

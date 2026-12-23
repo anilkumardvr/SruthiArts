@@ -73,10 +73,10 @@ if (data) {
   const a = data.artist || {};
   if (a.instagram && !/^@?[A-Za-z0-9._]{1,30}$/.test(a.instagram)) errors.push(`content/settings.json: instagram "${a.instagram}" should be just the username, e.g. sruthi_artss`);
   if (a.paypal && /\s/.test(a.paypal)) errors.push(`content/settings.json: paypal "${a.paypal}" should be just the PayPal.me username`);
-  if (!a.paypal) warnings.push("content/settings.json: paypal is empty — the Buy with PayPal button stays hidden");
+  const squareOn = Boolean(a.square && a.square.enabled === true);
   if (!a.email && !a.instagram) warnings.push("content/settings.json: email and instagram are both empty — visitors have no way to get in touch");
   if (a.checkoutApi && !/^https:\/\/[^\s/]+/.test(a.checkoutApi)) errors.push(`content/settings.json: checkoutApi "${a.checkoutApi}" must be an https:// address`);
-  if (a.checkoutApi && !a.paypalClientId) warnings.push("content/settings.json: checkoutApi is set but paypalClientId is empty — checkout stays off");
+  if (a.checkoutApi && !squareOn && !a.paypal && !a.paypalClientId) warnings.push("content/settings.json: checkoutApi is set but Square is off and there is no PayPal — checkout stays off");
   if (a.shipping !== undefined) {
     if (typeof a.shipping !== "object" || a.shipping === null) errors.push("content/settings.json: shipping must be an object with CA, US and intl fees");
     else for (const k of ["CA", "US", "intl"]) if (a.shipping[k] !== undefined && !(Number.isFinite(Number(a.shipping[k])) && Number(a.shipping[k]) >= 0)) errors.push(`content/settings.json: shipping.${k} must be a number, 0 or more`);
