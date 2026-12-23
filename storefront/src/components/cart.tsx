@@ -220,7 +220,7 @@ function DetailsView() {
             </NativeSelect>
           </Field>
           <Field id="f-line1" label="Street address" required>{input("line1", { autoComplete: "address-line1", placeholder: "123 Maple Street", "aria-required": true })}</Field>
-          <Field id="f-line2" label="Apartment, suite or unit number" required>{input("line2", { autoComplete: "address-line2", placeholder: "Unit 1009", "aria-required": true })}</Field>
+          <Field id="f-line2" label="Apartment, suite or unit number" required>{input("line2", { autoComplete: "address-line2", placeholder: "Unit 101", "aria-required": true })}</Field>
           <div className="grid grid-cols-2 gap-3">
             <Field id="f-city" label="City" required>{input("city", { autoComplete: "address-level2", "aria-required": true })}</Field>
             <Field id="f-postal" label={buyer.country === "US" ? "ZIP code" : buyer.country === "IN" ? "PIN code" : "Postal code"} required>
