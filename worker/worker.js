@@ -6,7 +6,7 @@
 //   POST /api/requests               PayPal.me or Interac e-Transfer: save the order + address, reserve the pieces,
 //                                    return how to pay (PayPal.me link, or the e-Transfer email; Canada only).
 //   POST /api/square/checkout        Square (cards, Apple Pay, Google Pay; Canada and US): price the cart, hold the
-//                                    pieces for 1 hour, and return a Square payment page for the exact total.
+//                                    pieces for 30 minutes, and return a Square payment page for the exact total.
 //   GET  /api/square/config          Public IDs for Square's payment form on the checkout page (app ID, location, env).
 //   POST /api/square/pay             Pay on the checkout page: Square's form gives a one-time token for the card,
 //                                    Apple Pay or Google Pay; the server prices the cart and charges exactly that.
@@ -27,12 +27,12 @@
 //   POST /api/bidders/verify         { email, code } → signed bidder token, valid 30 days.
 //   GET  /api/pay/:number?t=         Auction winner's pay page data; POST …/delivery, …/paypal, …/capture to pay.
 //   GET  /api/admin/orders           Orders list for the admin (GitHub login required).
-//   GET  /api/admin/auctions         Auctions with full bidder details (admin). POST …/:id/close, …/:id/offer-next.
+//   GET  /api/admin/auctions         Auctions with full bidder details (admin). POST …/:id/close, …/:id/offer-next, …/:id/reserve.
 //   GET  /api/admin/paypal           PayPal setup check (admin): which credentials are set, sandbox or live.
 //   PATCH /api/admin/orders/:key     Update an order: status (awaiting/new/packed/shipped/cancelled), tracking, note.
 //   GET  /auth, /callback            "Continue with GitHub" login for the admin (Decap/Sveltia-compatible).
 //   GET  /                           Health check: shows which features are configured.
-//   Cron (hourly)                    Reminds Sruthi about unpaid PayPal.me orders at 36 hours; cancels orders still
+//   Cron (every 15 minutes)          Settles unclear Square payments and lapsed holds. On the hour: reminds Sruthi about unpaid PayPal.me orders at 36 hours; cancels orders still
 //                                    unpaid after 48 hours (PayPal.me: stock goes back on sale).
 //
 // Settings (Cloudflare → Worker → Settings → Variables and Secrets). Secrets are marked (secret).
@@ -108,6 +108,7 @@ const MAX_BODY_BYTES = 32 * 1024;
 // Rate limits per IP per hour, counted in KV (approximate). Generous for a real buyer, tight for a script.
 const LIMITS = {
   create: 30,      // POST /api/orders (each one calls GitHub and PayPal)
+  hosted: 5,       // POST /api/square/checkout (reserves pieces before anyone has paid)
   capture: 30,     // POST /api/orders/:id/capture
   pay: 120,        // /api/pay/:number… (winner pay page)
   bid: 120,        // POST /api/auctions/:id/bid
@@ -171,25 +172,60 @@ async function loadItem(env, id) {
   return file;
 }
 
-// Lower the stock with optimistic locking (the file's sha). Retries if someone edited it at the same moment.
+// Take pieces out of stock, with optimistic locking (the file's sha). Never takes more than there are: if another
+// buyer got the last one first, the answer is { ok: false, short: true } and nothing changes.
 async function decrementStock(env, id, qty, orderId, label = "PayPal") {
-  return changeStock(env, id, -qty, (t, left) => `Sale: ${t} ×${qty} (${label} ${orderId}) — ${left} left`);
+  return changeStock(env, id, -qty, (t, left) => `Sale: ${t} ×${qty} (${label} ${orderId}) — ${left} left`, true);
 }
 // Put pieces back when an unpaid order is cancelled.
 async function restock(env, id, qty, number) {
   return changeStock(env, id, qty, (t, left) => `Cancelled ${number}: ${t} back in stock (${left} available)`);
 }
-async function changeStock(env, id, delta, message) {
-  for (let attempt = 0; attempt < 4; attempt++) {
+// strict: refuse to go below 0 (sales). Without it the stock stops at 0 (an auction win marks the piece sold).
+async function changeStock(env, id, delta, message, strict = false) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     const { sha, data } = await loadItem(env, id);
-    const left = Math.max(0, stockOf(data) + delta);
+    const have = stockOf(data);
+    if (strict && have + delta < 0) return { ok: false, short: true, left: have, title: data.title, error: "Not enough left" };
+    const left = Math.max(0, have + delta);
     const next = { ...data, quantity: left, status: left > 0 ? "available" : "sold" };
-    const res = await writeRepoJson(env, itemFile(id), next, sha, message(data.title, left));
+    let res;
+    // No answer, or a server error: GitHub may or may not have saved it. Don't try again (that could count twice).
+    try { res = await writeRepoJson(env, itemFile(id), next, sha, message(data.title, left)); }
+    catch (e) { return { ok: false, unsure: true, title: data.title, error: `GitHub didn't answer (${e.message})` }; }
     if (res.ok) return { ok: true, left, title: data.title };
-    if (res.status !== 409 && res.status !== 422) return { ok: false, error: `GitHub write failed (${res.status})` };
-    await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    if (res.status !== 409 && res.status !== 422) return { ok: false, unsure: res.status >= 500, title: data.title, error: `GitHub write failed (${res.status})` };
+    await new Promise((r) => setTimeout(r, 200 * (attempt + 1) + Math.random() * 200));
   }
   return { ok: false, error: "Could not update stock after several tries" };
+}
+// Reserve every piece of an order, or none. Always called BEFORE any money is taken, so two people paying for the
+// same one-of-a-kind piece can't both be charged: the second one stops here.
+async function holdPieces(env, lines, number, label) {
+  const taken = [], stock = [];
+  for (const l of lines) {
+    const r = await decrementStock(env, l.id, l.qty, number, label).catch((e) => ({ ok: false, error: e.message }));
+    if (!r.ok) {
+      await putBack(env, taken, number);
+      if (r.short) throw new HttpError(409, r.left > 0 ? `Only ${r.left} of “${r.title}” left. Please lower the quantity. You have not been charged.` : `Sorry, “${r.title}” has just sold out. Please remove it from your cart. You have not been charged.`, r.left > 0 ? "not_enough" : "sold_out");
+      console.log("hold failed", number, l.id, r.error);
+      if (r.unsure) await quietly(notifyText(env, [`Please check the stock of ${r.title || l.id}`, `A checkout (${number}) stopped while reserving it, so the shop may show one too few. Nobody was charged.`]), "whatsapp");
+      throw new HttpError(503, "We couldn't reserve your pieces just now. Please try again in a moment. You have not been charged.", "stock_busy");
+    }
+    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
+    taken.push(l);
+    stock.push({ id: l.id, left: r.left, error: "" });
+  }
+  return stock;
+}
+// Give back exactly what holdPieces took. If GitHub refuses, Sruthi is told, so a piece can't quietly stay "sold".
+async function putBack(env, lines, number) {
+  for (const l of lines) {
+    const r = await restock(env, l.id, Number(l.qty) || 1, number).catch((e) => ({ ok: false, error: e.message }));
+    if (r.ok) continue;
+    console.log("restock failed", number, l.id, r.error);
+    await quietly(notifyText(env, [`Please check the stock of ${l.title || l.id}`, `Order ${number} was not completed, but ${l.qty} could not be put back on sale automatically.`]), "whatsapp");
+  }
 }
 
 // ---------- Live stock ----------
@@ -695,12 +731,7 @@ async function placeRequest(env, request, ctx) {
   const now = Date.now();
   const number = orderNumber();
   // Reserve the pieces so nobody else buys them while this customer pays.
-  const stock = [];
-  for (const l of lines) {
-    const r = await decrementStock(env, l.id, l.qty, number, "Order").catch((e) => ({ ok: false, error: e.message }));
-    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
-    stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
-  }
+  const stock = await holdPieces(env, lines, number, "Order");
   const payUrl = payWith === "paypalme" ? `https://www.paypal.me/${encodeURIComponent(user)}/${total}${currency}` : "";
   const payTo = payWith === "etransfer" ? et.email : "";
   const order = {
@@ -738,7 +769,21 @@ async function captureOrder(env, orderId, ctx, request) {
     securityLog("capture_amount_mismatch", request, { orderId, expected, currency: pending.currency, got: amt ? `${amt.value} ${amt.currency_code}` : "unreadable" });
     throw new HttpError(400, "This payment doesn't match your cart. Please start again. You have not been charged.", "amount_mismatch");
   }
-  const res = await paypal(env, `/v2/checkout/orders/${orderId}/capture`);
+  // Reserve the pieces first: if someone else has just bought them, stop before any money is taken.
+  const lines = pending.lines;
+  const stock = await holdPieces(env, lines, orderId, "PayPal");
+  let res;
+  try {
+    res = await paypal(env, `/v2/checkout/orders/${orderId}/capture`);
+    if (res.status >= 500) throw new Error(`PayPal ${res.status}`);
+  }
+  catch (e) {
+    // PayPal may have taken the money, so the pieces stay reserved and Sruthi checks it.
+    securityLog("capture_unclear", request, { orderId, error: e.message });
+    await quietly(notifyText(env, [`Check a PayPal payment: ${orderId}`, `${expected} ${pending.currency}: PayPal didn't answer. If it was paid, send the order; if not, put the pieces back on sale in the studio.`]), "whatsapp");
+    throw new HttpError(502, UNCLEAR, "payment_unclear");
+  }
+  if (!res.ok || res.data.status !== "COMPLETED") await putBack(env, lines, orderId);
   const issue = res.data && res.data.details && res.data.details[0] && res.data.details[0].issue;
   if (issue === "INSTRUMENT_DECLINED") return json({ error: "Your payment method was declined. Please try another.", code: "declined", restart: true }, 402);
   if (!res.ok || res.data.status !== "COMPLETED") throw new HttpError(502, "The payment didn't go through. You have not been charged.", issue || "capture_failed");
@@ -749,13 +794,6 @@ async function captureOrder(env, orderId, ctx, request) {
   await env.ORDERS.delete(`pending:${orderId}`);
   const mismatch = capture.amount.value !== expected || capture.amount.currency_code !== pending.currency;
   if (mismatch) securityLog("captured_amount_mismatch", request, { orderId, expected, captured: `${capture.amount.value} ${capture.amount.currency_code}` });
-  const lines = pending.lines;
-  const stock = [];
-  for (const l of lines) {
-    const r = await decrementStock(env, l.id, l.qty, orderId).catch((e) => ({ ok: false, error: e.message }));
-    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
-    stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
-  }
 
   const payer = res.data.payer || {};
   const ppShip = pu.shipping || {};
@@ -796,15 +834,21 @@ async function captureOrder(env, orderId, ctx, request) {
   return json({ ok: true, orderId, number: order.number, items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), total: order.amount, currency: order.currency, method: delivery.method, buyerName: delivery.name || order.buyer.name, stock, emailed: Boolean(env.RESEND_API_KEY && env.ORDERS) });
 }
 
+// Said when a payment company didn't answer: the buyer may have been charged, so never tell them they weren't.
+const UNCLEAR = "We couldn't confirm your payment yet, so please don't pay again. If it went through, you'll get a confirmation email within about 30 minutes. If not, nothing is charged and the pieces go back on sale.";
+
 // ---------- Square checkout (Canada and US) ----------
 // The server prices the cart, saves the order as "awaiting" with the pieces held, and asks Square for a hosted
 // payment page with exactly that total. The order is only marked paid after Square itself says the payment is
 // COMPLETED for the right amount and currency — never because the browser says so. Unpaid Square orders are
-// cancelled after an hour (the payment page is deleted and the pieces go back on sale).
+// cancelled after 30 minutes (the payment page is deleted and the pieces go back on sale; checked every 15 minutes).
 // Settings: SQUARE_ENV (sandbox | production), SQUARE_LOCATION_ID, SQUARE_ACCESS_TOKEN (secret),
 //   SQUARE_WEBHOOK_SIGNATURE_KEY (secret) and SQUARE_WEBHOOK_URL (the exact URL entered in Square's webhook setup).
 const SQUARE_VERSION = "2025-01-23";
-const SQUARE_HOLD_MS = 60 * 60 * 1000;
+const SQUARE_HOLD_MS = 30 * 60 * 1000;
+// The hosted page reserves pieces before anyone has paid, so a script could use it to make the shop look sold out.
+// Few holds per connection, and few open at once in the whole shop. The normal card form is not affected.
+const MAX_OPEN_HOLDS = 8;
 const squareBase = (env) => (env.SQUARE_ENV === "production" ? "https://connect.squareup.com" : "https://connect.squareupsandbox.com");
 const squareReady = (env) => Boolean(env.SQUARE_ACCESS_TOKEN && env.SQUARE_LOCATION_ID && env.ORDERS);
 // Orders paid through Square: cart orders, and auction wins once the winner has opened a card page.
@@ -818,10 +862,13 @@ async function square(env, method, path, body) {
     method,
     headers: { authorization: `Bearer ${env.SQUARE_ACCESS_TOKEN}`, "square-version": SQUARE_VERSION, "content-type": "application/json", accept: "application/json" },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20000),
   });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
 }
+// Square is down, busy or refuses our key: it can't tell us whether something was paid.
+const squareUnsure = (r) => r.status >= 500 || r.status === 429 || r.status === 408 || r.status === 401;
 
 async function squareCheckout(env, request, ctx) {
   if (!squareReady(env)) throw new HttpError(503, "Card checkout isn't set up yet. Please choose another way to pay.", "no_square");
@@ -835,14 +882,13 @@ async function squareCheckout(env, request, ctx) {
   const now = Date.now();
   const number = orderNumber();
   const payToken = randomToken();
-  // Hold the pieces while the buyer pays.
-  const stock = [];
-  for (const l of lines) {
-    const r = await decrementStock(env, l.id, l.qty, number, "Card checkout").catch((e) => ({ ok: false, error: e.message }));
-    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
-    stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
+  const open = await env.ORDERS.list({ prefix: "sqhold:", limit: MAX_OPEN_HOLDS });
+  if (open.keys.length >= MAX_OPEN_HOLDS) {
+    securityLog("too_many_holds", request);
+    throw new HttpError(503, "Square's payment page is busy right now. Please try again in a few minutes. You have not been charged.", "busy");
   }
-  const putBack = async () => { for (const l of lines) await restock(env, l.id, l.qty, number).catch(() => {}); };
+  // Hold the pieces while the buyer pays.
+  const stock = await holdPieces(env, lines, number, "Card checkout");
 
   const back = `${shopUrl(env)}/?paid=${encodeURIComponent(number)}&t=${encodeURIComponent(payToken)}`;
   const lineItems = lines.map((l) => ({ name: l.title.slice(0, 255), quantity: String(l.qty), base_price_money: { amount: cents(l.price), currency } }));
@@ -854,11 +900,11 @@ async function squareCheckout(env, request, ctx) {
     checkout_options: { redirect_url: back, ask_for_shipping_address: false, accepted_payment_methods: { apple_pay: true, google_pay: true }, ...(validEmail(settings.email) ? { merchant_support_email: settings.email } : {}) },
     pre_populated_data: { buyer_email: delivery.email },
     payment_note: `${env.SQUARE_ENV === "production" ? "" : "TEST "}SruthiArts order ${number}`,
-  });
+  }).catch((e) => ({ ok: false, status: 0, data: { error: e.message } }));
   const link = res.ok && res.data.payment_link;
   if (!link || !link.url || !link.order_id) {
     console.log("square link failed", res.status, JSON.stringify(res.data).slice(0, 600));
-    await putBack();
+    await putBack(env, lines, number);
     throw new HttpError(502, "Card checkout couldn't start. Please try again in a moment. You have not been charged.", "square_create");
   }
   const order = {
@@ -870,15 +916,29 @@ async function squareCheckout(env, request, ctx) {
     ...(env.SQUARE_ENV === "production" ? {} : { test: true, adminNote: "TEST ORDER (Square sandbox) — not real money. Don't ship; cancel it to put the piece back." }),
   };
   const key = orderKey(now, number);
-  await env.ORDERS.put(key, JSON.stringify(order));
-  await env.ORDERS.put(`ordnum:${number}`, key);
-  await env.ORDERS.put(`sqorder:${link.order_id}`, key, { expirationTtl: 30 * 24 * 3600 });
+  try {
+    await env.ORDERS.put(`sqhold:${number}`, key);
+    await env.ORDERS.put(key, JSON.stringify(order));
+    await env.ORDERS.put(`ordnum:${number}`, key);
+    await env.ORDERS.put(`sqorder:${link.order_id}`, key, { expirationTtl: 30 * 24 * 3600 });
+  } catch (e) {
+    // The order couldn't be saved: close the payment page and let the pieces go.
+    console.log("square order save failed", number, e.message);
+    await squareRelease(env, order);
+    await env.ORDERS.delete(key).catch(() => {});
+    await env.ORDERS.delete(`sqhold:${number}`).catch(() => {});
+    await putBack(env, lines, number);
+    throw new HttpError(503, "Card checkout couldn't start. Please try again in a moment. You have not been charged.", "no_storage");
+  }
   return json({ ok: true, url: link.url, number, token: payToken, total: Number(total), currency });
 }
 
-// Asks Square whether the order is paid in full, for the expected amount. Returns the payment, or null.
+const CANT_CHECK = "We couldn't check the payment with Square just now. Please try again in a minute.";
+// Asks Square whether the order is paid in full, for the expected amount. Returns the payment, or null if it isn't.
+// Throws when Square can't answer, so "don't know" is never treated as "not paid".
 async function squarePaid(env, order) {
   const r = await square(env, "GET", `/v2/orders/${encodeURIComponent(order.square.orderId)}`);
+  if (squareUnsure(r)) throw new HttpError(502, CANT_CHECK, "square_unavailable");
   const o = r.ok && r.data.order;
   if (!o) return null;
   const expected = cents(order.amount);
@@ -888,6 +948,7 @@ async function squarePaid(env, order) {
     return null;
   }
   const p = await square(env, "GET", `/v2/payments/${encodeURIComponent(tender.payment_id)}`);
+  if (squareUnsure(p)) throw new HttpError(502, CANT_CHECK, "square_unavailable");
   const pay = p.ok && p.data.payment;
   if (!pay || pay.status !== "COMPLETED" || !pay.amount_money || pay.amount_money.amount !== expected || pay.amount_money.currency !== order.currency || pay.order_id !== order.square.orderId) return null;
   return pay;
@@ -903,19 +964,22 @@ async function squareFinalize(env, key, ctx) {
   const fresh = JSON.parse((await env.ORDERS.get(key)) || "null") || order;
   if (fresh.paidAt) return { order: fresh, paid: true };
   const late = fresh.status === "cancelled";
+  let gone = false;
   if (late && !fresh.stockTaken && fresh.payment !== "auction") {
-    // Paid after the hold lapsed: take the pieces again and flag it for Sruthi.
-    for (const l of fresh.items || []) await decrementStock(env, l.id, Number(l.qty) || 1, fresh.number, "Late card payment").catch(() => {});
-    fresh.stockTaken = true;
+    // Paid after the hold lapsed: take the pieces again if they're still there, and flag it for Sruthi.
+    try { fresh.stock = await holdPieces(env, fresh.items || [], fresh.number, "Late card payment"); fresh.stockTaken = true; }
+    catch { gone = true; }
   }
   const card = pay.card_details && pay.card_details.card;
   Object.assign(fresh, {
     status: "new", paidAt: iso(Date.now()), updatedAt: iso(Date.now()), captureId: pay.id, amount: money(pay.amount_money.amount / 100),
     payer: { name: fresh.delivery.name, email: pay.buyer_email_address || fresh.delivery.email, captureId: pay.id, card: card ? `${card.card_brand || "Card"} ••${card.last_4 || ""}` : (pay.source_type || "") },
-    ...(late ? { adminNote: fresh.payment === "auction" ? "CHECK: paid after this win was cancelled. If the piece went to another bidder, refund this payment in Square." : "CHECK: paid after the 1-hour hold had lapsed — make sure the pieces are still available." } : {}),
+    ...(late ? { adminNote: fresh.payment === "auction" ? "CHECK: paid after this win was cancelled. If the piece went to another bidder, refund this payment in Square." : gone ? "CHECK: paid after the hold had lapsed, and a piece has since been sold. Refund this payment in Square, or message the buyer." : "CHECK: paid after the hold had lapsed. The pieces were still available and are reserved again." } : {}),
   });
   await env.ORDERS.put(key, JSON.stringify(fresh));
-  ctx.waitUntil(emailQuietly(env, key, fresh, "paid"));
+  await env.ORDERS.delete(`sqhold:${fresh.number}`).catch(() => {});
+  if (gone) ctx.waitUntil(quietly(notifyText(env, [`Refund needed? ${fresh.number}`, "This buyer paid late and the piece was already sold to someone else. Check it in the studio."]), "whatsapp"));
+  else ctx.waitUntil(emailQuietly(env, key, fresh, "paid"));
   ctx.waitUntil(notifyWhatsApp(env, fresh).catch((e) => console.log("whatsapp failed", e.message)));
   return { order: fresh, paid: true };
 }
@@ -926,7 +990,8 @@ async function squareConfirm(env, request, ctx) {
   if (!/^SA-[A-Z0-9]{4,16}$/.test(number) || !env.ORDERS) throw new HttpError(404, "Order not found.", "not_found");
   const found = await findOrder(env, number);
   if (!found || !bySquare(found.order) || !safeEqual(url.searchParams.get("t") || "", found.order.payToken || "")) throw new HttpError(404, "Order not found.", "not_found");
-  const { order, paid } = await squareFinalize(env, found.key, ctx);
+  // If Square can't answer right now, say "not yet": the shop page asks again.
+  const { order, paid } = await squareFinalize(env, found.key, ctx).catch((e) => { console.log("confirm check failed", number, e.message); return { order: found.order, paid: false }; });
   return json({
     ok: true, paid, number, status: order.status, total: Number(order.amount), currency: order.currency, method: order.delivery.method, payment: "square",
     items: (order.items || []).map((l) => ({ id: l.id, title: l.title, qty: l.qty })), stock: order.stock || [], emailed: paid && Boolean(env.RESEND_API_KEY),
@@ -989,15 +1054,24 @@ async function squarePay(env, request, ctx) {
 
   const now = Date.now();
   const number = orderNumber();
-  const stock = [];
-  for (const l of lines) {
-    const r = await decrementStock(env, l.id, l.qty, number, "Card").catch((e) => ({ ok: false, error: e.message }));
-    if (r.title) l.title = `${r.title}${l.options ? ` (${l.options})` : ""}`;
-    stock.push({ id: l.id, left: r.ok ? r.left : null, error: r.ok ? "" : r.error });
-  }
-  const putBack = async () => { for (const l of lines) await restock(env, l.id, l.qty, number).catch(() => {}); };
   const test = env.SQUARE_ENV !== "production";
-  const res = await square(env, "POST", "/v2/payments", {
+  const stock = await holdPieces(env, lines, number, "Card");
+  const order = {
+    number, orderId: number, payment: "square", method, items: lines, subtotal, shipping, ...taxRec(tax), amount: total, currency, delivery,
+    addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock, stockTaken: true,
+    status: "new", tracking: "", createdAt: iso(now),
+    ...(test ? { test: true, adminNote: "TEST ORDER (Square sandbox) — not real money. Don't ship; cancel it to put the piece back." } : {}),
+  };
+  // Written down before charging. If anything breaks after this (no answer from Square, the order can't be saved),
+  // settleTry finds the payment at Square and finishes the order, or puts the pieces back if nothing was charged.
+  const tryKey = `sqtry:${number}`;
+  try { await env.ORDERS.put(tryKey, JSON.stringify({ at: now, order })); }
+  catch (e) {
+    console.log("square try save failed", number, e.message);
+    await putBack(env, lines, number);
+    throw new HttpError(503, "We couldn't start the payment. Please try again in a moment. You have not been charged.", "no_storage");
+  }
+  const charge = {
     source_id: sourceId,
     idempotency_key: number,
     amount_money: { amount: cents(total), currency },
@@ -1006,30 +1080,102 @@ async function squarePay(env, request, ctx) {
     note: `${test ? "TEST " : ""}SruthiArts order ${number}: ${lines.map((l) => `${l.title} x${l.qty}`).join(", ")}`.slice(0, 500),
     buyer_email_address: delivery.email,
     autocomplete: true,
-  });
-  const pay = res.ok && res.data.payment;
-  if (!pay || pay.status !== "COMPLETED" || !pay.amount_money || pay.amount_money.amount !== cents(total) || pay.amount_money.currency !== currency) {
-    await putBack();
-    const code = res.data && res.data.errors && res.data.errors[0] && res.data.errors[0].code;
-    if (pay && pay.status === "COMPLETED") securityLog("square_pay_amount_mismatch", request, { number, expected: cents(total), got: pay.amount_money });
-    else console.log("square pay failed", res.status, code || (pay && pay.status) || "");
+  };
+  // No clear answer? Ask again with the same idempotency key: Square returns the first result and never charges twice.
+  let pay = null, code = "", refused = false, unsure = false;
+  for (let attempt = 0; attempt < 3 && !pay && !refused; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 700 * attempt));
+    let res;
+    try { res = await square(env, "POST", "/v2/payments", charge); }
+    catch (e) { console.log("square pay no answer", number, e.message); unsure = true; continue; }
+    if (res.ok && res.data.payment) { pay = res.data.payment; break; }
+    code = (res.data && res.data.errors && res.data.errors[0] && res.data.errors[0].code) || "";
+    console.log("square pay failed", number, res.status, code);
+    // 409 = the first try with this key is still running.
+    if (res.ok || res.status >= 500 || res.status === 408 || res.status === 409 || res.status === 429) { unsure = true; continue; }
+    // A plain decline is final. After an unanswered try, "card already used" could mean that try went through.
+    if (unsure && /USED|IDEMPOTENCY/.test(code)) break;
+    refused = true;
+  }
+  if (refused || (pay && ["FAILED", "CANCELED"].includes(pay.status))) {
+    await putBack(env, lines, number);
+    await env.ORDERS.delete(tryKey).catch(() => {});
     throw new HttpError(402, SQUARE_DECLINES[code] || "The payment didn't go through. You have not been charged. Please try again or use another card.", code ? code.toLowerCase() : "square_failed");
   }
+  if (!paidInFull(pay, order)) {
+    securityLog("square_pay_unclear", request, { number, expected: cents(total), status: pay ? pay.status : "no answer", got: pay ? pay.amount_money : null });
+    ctx.waitUntil(new Promise((r) => setTimeout(r, 15000)).then(() => settleTry(env, tryKey, ctx)).catch((e) => console.log("settle failed", number, e.message)));
+    throw new HttpError(502, `${UNCLEAR} Your order number is ${number}.`, "payment_unclear");
+  }
+  // Charged. Saving can't undo that, so a failed save is finished by settleTry and the buyer still hears "paid".
+  await savePaidTry(env, tryKey, order, pay, ctx).catch((e) => console.log("square order save failed, will be finished later", number, e.message));
+  return json({ ok: true, paid: true, number, total: Number(order.amount), currency, method: delivery.method, payment: "square", items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), stock, emailed: Boolean(env.RESEND_API_KEY) });
+}
+
+const paidInFull = (pay, order) => Boolean(pay && pay.status === "COMPLETED" && pay.amount_money && pay.amount_money.amount === cents(order.amount) && pay.amount_money.currency === order.currency);
+// Turns a charged card try into a paid order (once: the order's key comes from the try, and it's re-read first).
+async function savePaidTry(env, tryKey, order, pay, ctx) {
+  const key = orderKey(Date.parse(order.createdAt), order.number);
   const card = pay.card_details && pay.card_details.card;
   const wallet = pay.wallet_details && pay.wallet_details.brand;
-  const order = {
-    number, orderId: number, payment: "square", method, items: lines, subtotal, shipping, ...taxRec(tax), amount: money(pay.amount_money.amount / 100), currency, delivery,
-    addressText: addressText(delivery), buyer: { name: delivery.name, email: delivery.email }, stock, stockTaken: stock.every((x) => x.left !== null),
-    status: "new", tracking: "", createdAt: iso(now), paidAt: iso(Date.now()), captureId: pay.id,
-    payer: { name: delivery.name, email: pay.buyer_email_address || delivery.email, captureId: pay.id, card: card ? `${method === "apple_pay" ? "Apple Pay · " : method === "google_pay" ? "Google Pay · " : ""}${card.card_brand || "Card"} ••${card.last_4 || ""}` : wallet || method },
-    ...(test ? { test: true, adminNote: "TEST ORDER (Square sandbox) — not real money. Don't ship; cancel it to put the piece back." } : {}),
-  };
-  const key = orderKey(now, number);
-  await env.ORDERS.put(key, JSON.stringify(order));
-  await env.ORDERS.put(`ordnum:${number}`, key);
-  ctx.waitUntil(emailQuietly(env, key, order, "paid"));
-  ctx.waitUntil(notifyWhatsApp(env, order).catch((e) => console.log("whatsapp failed", e.message)));
-  return json({ ok: true, paid: true, number, total: Number(order.amount), currency, method: delivery.method, payment: "square", items: lines.map((l) => ({ id: l.id, title: l.title, qty: l.qty })), stock, emailed: Boolean(env.RESEND_API_KEY) });
+  const via = order.method === "apple_pay" ? "Apple Pay · " : order.method === "google_pay" ? "Google Pay · " : "";
+  Object.assign(order, {
+    amount: money(pay.amount_money.amount / 100), paidAt: iso(Date.now()), captureId: pay.id,
+    payer: { name: order.delivery.name, email: pay.buyer_email_address || order.delivery.email, captureId: pay.id, card: card ? `${via}${card.card_brand || "Card"} ••${card.last_4 || ""}` : wallet || order.method },
+  });
+  if (!(await env.ORDERS.get(key))) {
+    await env.ORDERS.put(key, JSON.stringify(order));
+    ctx.waitUntil(emailQuietly(env, key, order, "paid"));
+    ctx.waitUntil(notifyWhatsApp(env, order).catch((e) => console.log("whatsapp failed", e.message)));
+  }
+  await env.ORDERS.put(`ordnum:${order.number}`, key);
+  await env.ORDERS.delete(tryKey);
+}
+// Looks up a card try at Square by our order number. Throws when Square can't answer.
+async function findPayment(env, number, at) {
+  let cursor = "";
+  for (let page = 0; page < 10; page++) {
+    const q = new URLSearchParams({ location_id: env.SQUARE_LOCATION_ID, begin_time: iso(at - 5 * 60000), end_time: iso(at + 15 * 60000), limit: "100", ...(cursor ? { cursor } : {}) });
+    const r = await square(env, "GET", `/v2/payments?${q}`);
+    if (!r.ok) throw new Error(`Square payments list ${r.status}`);
+    const hits = (r.data.payments || []).filter((p) => p.reference_id === number);
+    const hit = hits.find((p) => p.status === "COMPLETED") || hits[0];
+    if (hit) return hit;
+    cursor = r.data.cursor || "";
+    if (!cursor) return null;
+  }
+  throw new Error("Square payments list too long");
+}
+// Finishes a card try that never got a clear answer: paid → save the order; not paid after 10 minutes → put back.
+const TRY_WAIT_MS = 10 * 60 * 1000;
+async function settleTry(env, tryKey, ctx) {
+  const t = JSON.parse((await env.ORDERS.get(tryKey)) || "null");
+  if (!t || !t.order) return "gone";
+  const { order } = t;
+  if (await env.ORDERS.get(orderKey(Date.parse(order.createdAt), order.number))) {
+    await env.ORDERS.put(`ordnum:${order.number}`, orderKey(Date.parse(order.createdAt), order.number));
+    await env.ORDERS.delete(tryKey);
+    return "saved";
+  }
+  const pay = await findPayment(env, order.number, t.at);
+  if (paidInFull(pay, order)) { await savePaidTry(env, tryKey, order, pay, ctx); return "paid"; }
+  if (Date.now() - t.at < TRY_WAIT_MS) return "waiting";
+  if (pay && pay.status === "COMPLETED") {
+    // Charged, but not the amount we asked for: never put the piece back by itself; Sruthi decides.
+    if (!t.told) {
+      await notifyText(env, [`Check a Square payment: ${order.number}`, `Expected ${order.amount} ${order.currency}, but Square shows a different amount. Check it in Square before sending anything.`]);
+      await env.ORDERS.put(tryKey, JSON.stringify({ ...t, told: true }));
+    }
+    return "mismatch";
+  }
+  // Authorised but not taken: release the buyer's money before the piece goes back on sale.
+  if (pay && pay.status === "APPROVED") {
+    const c = await square(env, "POST", `/v2/payments/${encodeURIComponent(pay.id)}/cancel`, {});
+    if (!c.ok) throw new Error(`Square cancel ${c.status}`);
+  } else if (pay && !["FAILED", "CANCELED"].includes(pay.status)) return "waiting";
+  await env.ORDERS.delete(tryKey); // first, so a second run can't put the pieces back twice
+  await putBack(env, order.items || [], order.number);
+  return "released";
 }
 
 // Hold lapsed: delete the payment page so it can't be paid any more.
@@ -1109,7 +1255,7 @@ async function listOrders(env) {
   const orders = await Promise.all(keys.map(async (k) => ({ key: k.name, ...JSON.parse((await env.ORDERS.get(k.name)) || "{}") })));
   return json({ orders });
 }
-async function updateOrder(env, request, key) {
+async function updateOrder(env, request, key, ctx) {
   if (!env.ORDERS || !/^order:[0-9]{13}:[A-Z0-9]+$/.test(key)) throw new HttpError(404, "Order not found.", "not_found");
   const body = await request.json().catch(() => ({}));
   const current = await env.ORDERS.get(key);
@@ -1129,13 +1275,20 @@ async function updateOrder(env, request, key) {
   if (patch.status === "new" && prev.status === "awaiting") patch.paidAt = new Date().toISOString();
   let order = { ...prev, ...patch, updatedAt: new Date().toISOString() };
   // Close an open Square payment page, so a cancelled order can't be paid.
-  if (patch.status === "cancelled" && prev.status === "awaiting") await squareRelease(env, prev);
+  if (patch.status === "cancelled" && prev.status === "awaiting" && bySquare(prev)) {
+    await squareRelease(env, prev);
+    // …unless the buyer paid a moment ago.
+    if (squareReady(env) && prev.square && (await squareFinalize(env, key, ctx)).paid) throw new HttpError(409, "This order has just been paid, so it wasn't cancelled. Refresh to see it.", "paid");
+  }
   // Cancelling an order puts its reserved pieces back; restoring it reserves them again.
   if (patch.status === "cancelled" && order.stockTaken) {
-    for (const l of order.items || []) await restock(env, l.id, Number(l.qty) || 1, order.number).catch((e) => console.log("restock failed", e.message));
+    await putBack(env, order.items || [], order.number);
     order.stockTaken = false;
-  } else if (patch.status && patch.status !== "cancelled" && JSON.parse(current).status === "cancelled" && !order.stockTaken) {
-    for (const l of order.items || []) await decrementStock(env, l.id, Number(l.qty) || 1, order.number, "Restored").catch((e) => console.log("re-reserve failed", e.message));
+  } else if (patch.status && patch.status !== "cancelled" && prev.status === "cancelled" && !order.stockTaken && order.payment !== "auction") {
+    // An auction piece stays sold the whole time, so there is nothing to take again.
+    const own = (order.items || []).map((l) => ({ ...l }));
+    try { await holdPieces(env, own, order.number, "Restored"); }
+    catch (e) { throw new HttpError(409, e.code === "sold_out" || e.code === "not_enough" ? "This order can't be restored: a piece in it isn't in stock any more. If you do have it, raise its stock first." : "The stock couldn't be updated just now. Please try again.", e.code); }
     order.stockTaken = true;
   }
   await env.ORDERS.put(key, JSON.stringify(order));
@@ -1474,6 +1627,11 @@ export class Auction extends DurableObject {
   put(k, v) { this.sql.exec("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, JSON.stringify(v)); }
   top() { return this.sql.exec("SELECT id, amount, name, email, at FROM bids ORDER BY amount DESC, id ASC LIMIT 1").toArray()[0] || null; }
 
+  // The reserve price lives only here (set from the Studio), never in the public repo or shop data. Listings saved
+  // before this kept it in the item file, so that is still read when nothing has been set here.
+  reserve() { const r = this.get("reserve"); return r === null ? (this.get("cfg") || {}).reserve || 0 : r; }
+  async setReserve(amount) { this.put("reserve", amount); return { ok: true, reserve: amount }; }
+
   // Applies the listing from the item file, so edits in the Studio (increment, reserve, end time) take effect.
   // Changing the end time of an auction that ended without a winner starts it again with no bids.
   async sync(cfg) {
@@ -1505,7 +1663,7 @@ export class Auction extends DurableObject {
       id: cfg.id, status: status === "awarding" ? "won" : status, endsAt: iso(this.get("endsAt")), now: iso(Date.now()),
       start: cfg.start, increment: cfg.increment, high: top ? top.amount : null, count, leader: top ? mask(top.name) : null,
       minNext: top ? round2(top.amount + cfg.increment) : cfg.start,
-      reserve: cfg.reserve ? (top && top.amount >= cfg.reserve ? "met" : "not_met") : "none",
+      reserve: this.reserve() ? (top && top.amount >= this.reserve() ? "met" : "not_met") : "none",
       bids: recent.map((b) => ({ name: mask(b.name), amount: b.amount, at: iso(b.at) })),
     };
   }
@@ -1530,7 +1688,7 @@ export class Auction extends DurableObject {
   async adminState(cfg) {
     await this.sync(cfg);
     const all = this.sql.exec("SELECT id, amount, name, email, at FROM bids ORDER BY amount DESC, id ASC").toArray();
-    return { ...this.publicState(), statusRaw: this.get("status"), title: cfg.title, reserveAmount: cfg.reserve, allBids: all.map((b) => ({ ...b, at: iso(b.at) })), offers: this.get("offers", []) };
+    return { ...this.publicState(), statusRaw: this.get("status"), title: cfg.title, reserveAmount: this.reserve(), allBids: all.map((b) => ({ ...b, at: iso(b.at) })), offers: this.get("offers", []) };
   }
 
   // Studio "Close now": end it at once, as if the time had run out.
@@ -1570,7 +1728,7 @@ export class Auction extends DurableObject {
     const cfg = this.get("cfg");
     if (this.get("status") === "live") {
       const top = this.top();
-      if (top && (!cfg.reserve || top.amount >= cfg.reserve)) {
+      if (top && (!this.reserve() || top.amount >= this.reserve())) {
         this.put("offers", [{ bidId: top.id, name: top.name, email: top.email, amount: top.amount, rank: 1, number: orderNumber(), awarded: false, at: iso(Date.now()) }]);
         this.put("status", "awarding");
       } else {
@@ -1671,6 +1829,14 @@ async function placeBid(env, request, id, ctx) {
 async function adminAuctions(env) {
   const cfgs = await auctionConfigs(env, true);
   return json({ auctions: await Promise.all(cfgs.map((cfg) => auctionStub(env, cfg.id).adminState(cfg))) });
+}
+// The Studio saves the reserve here before it saves the listing (so the listing may not exist yet).
+async function adminSetReserve(env, request, id) {
+  itemFile(id);
+  const body = await request.json().catch(() => ({}));
+  const n = Number(body.reserve);
+  if (typeof body.reserve !== "number" || !(n >= 0) || n > 1000000) throw new HttpError(400, "Reserve must be a number, 0 or more.", "bad_reserve");
+  return json(await auctionStub(env, id).setReserve(round2(n)));
 }
 async function adminCloseAuction(env, id) {
   const cfg = await auctionConfig(env, id, true);
@@ -1827,21 +1993,22 @@ async function payCapture(env, request, number, ctx) {
 const REMIND_AFTER_MS = 36 * HOUR; // one WhatsApp reminder per unpaid PayPal.me order, 12 hours before it lapses
 // PayPal.me orders are cancelled and their pieces go back on sale (restock). Auction wins are cancelled too; the
 // piece stays sold so Sruthi can offer it to the next bidder from the studio.
-async function expireUnpaid(env) {
+async function expireUnpaid(env, only = null) {
   if (!env.ORDERS) return { released: [], lapsed: [], reminded: [] };
   const now = Date.now();
   const released = [], lapsed = [], reminded = [];
   const pend = []; const cronCtx = { waitUntil: (p) => pend.push(p) };
   let cursor;
   do {
-    const page = await env.ORDERS.list({ prefix: "order:", limit: 1000, cursor });
+    const page = only ? { keys: only.map((name) => ({ name })), list_complete: true } : await env.ORDERS.list({ prefix: "order:", limit: 1000, cursor });
     for (const k of page.keys) {
       const o = JSON.parse((await env.ORDERS.get(k.name)) || "null");
       if (!o || o.status !== "awaiting") continue;
       const deadline = o.payBy ? Date.parse(o.payBy) : Date.parse(o.createdAt) + PAY_WINDOW_MS;
       // Square: confirm anything that was paid but never confirmed (tab closed, webhook missed) before cancelling.
       if (bySquare(o) && deadline <= now && squareReady(env)) {
-        const r = await squareFinalize(env, k.name, cronCtx).catch(() => ({ paid: false }));
+        // Square can't answer: leave it for the next run rather than cancel something that may be paid.
+        const r = await squareFinalize(env, k.name, cronCtx).catch((e) => { console.log("square check failed", o.number, e.message); return { paid: true }; });
         if (r.paid) continue;
         await squareRelease(env, o);
       }
@@ -1861,11 +2028,11 @@ async function expireUnpaid(env) {
       }
       if (o.payment === "auction") lapsed.push(o);
       else {
-        for (const l of o.stockTaken ? o.items || [] : []) await restock(env, l.id, Number(l.qty) || 1, o.number).catch((e) => console.log("restock failed", e.message));
+        if (o.stockTaken) await putBack(env, o.items || [], o.number);
         o.stockTaken = false;
         if (o.payment !== "square") released.push(o);
       }
-      Object.assign(o, { status: "cancelled", cancelReason: o.payment === "square" ? "card checkout not completed within an hour" : "unpaid after 48 hours", updatedAt: iso(now) });
+      Object.assign(o, { status: "cancelled", cancelReason: o.payment === "square" ? "card checkout not completed in time" : "unpaid after 48 hours", updatedAt: iso(now) });
       await env.ORDERS.put(k.name, JSON.stringify(o));
       // An abandoned card checkout gets no email: the buyer never paid and never got a confirmation.
       if (o.payment !== "square") await emailQuietly(env, k.name, o, "cancelled");
@@ -1882,6 +2049,25 @@ async function expireUnpaid(env) {
   }
   await Promise.allSettled(pend);
   return { released: released.map((o) => o.number), lapsed: lapsed.map((o) => o.number), reminded };
+}
+
+// Every 15 minutes: finish card payments that never got a clear answer, and end lapsed holds on Square's hosted page.
+async function settleSquare(env) {
+  if (!env.ORDERS || !squareReady(env)) return {};
+  const pend = []; const cronCtx = { waitUntil: (p) => pend.push(p) };
+  const done = {};
+  for (const k of (await env.ORDERS.list({ prefix: "sqtry:", limit: 100 })).keys) {
+    done[k.name] = await settleTry(env, k.name, cronCtx).catch((e) => `error: ${e.message}`);
+  }
+  for (const k of (await env.ORDERS.list({ prefix: "sqhold:", limit: 100 })).keys) {
+    const key = await env.ORDERS.get(k.name);
+    const read = async () => (key ? JSON.parse((await env.ORDERS.get(key)) || "null") : null);
+    let o = await read();
+    if (o && o.status === "awaiting" && Date.parse(o.payBy) <= Date.now()) { await expireUnpaid(env, [key]); o = await read(); }
+    if (!o || o.status !== "awaiting") { await env.ORDERS.delete(k.name); done[k.name] = "closed"; }
+  }
+  await Promise.allSettled(pend);
+  return done;
 }
 
 // ---------- PayPal setup check (admin) ----------
@@ -1997,7 +2183,7 @@ export default {
       const m = url.pathname.match(/^\/api\/orders\/([A-Z0-9]+)\/capture$/);
       const a = decodeURIComponent(url.pathname).match(/^\/api\/admin\/orders\/(order:[0-9]+:[A-Z0-9]+)$/);
       const au = url.pathname.match(/^\/api\/auctions\/([a-z0-9-]{1,80})(\/bid)?$/);
-      const adm = url.pathname.match(/^\/api\/admin\/auctions\/([a-z0-9-]{1,80})\/(close|offer-next)$/);
+      const adm = url.pathname.match(/^\/api\/admin\/auctions\/([a-z0-9-]{1,80})\/(close|offer-next|reserve)$/);
       pay = url.pathname.match(/^\/api\/pay\/(SA-[A-Z0-9]{4,16})(?:\/(delivery|paypal|capture))?$/);
       if (url.pathname === "/" && request.method === "GET") {
         res = json({ ok: true, checkout: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.GITHUB_TOKEN), paypalme: Boolean(env.GITHUB_TOKEN && env.ORDERS), etransfer: Boolean(env.GITHUB_TOKEN && env.ORDERS), square: squareReady(env), squareEnv: env.SQUARE_ENV === "production" ? "production" : "sandbox", paypalEnv: env.PAYPAL_ENV || "sandbox", orders: Boolean(env.ORDERS), whatsapp: Boolean((env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY) || (env.WHATSAPP_TOKEN && env.WHATSAPP_TO)), login: Boolean(env.GITHUB_OAUTH_CLIENT_ID), auctions: Boolean(env.AUCTION && env.ORDERS && env.BIDDER_SECRET && env.RESEND_API_KEY) });
@@ -2018,7 +2204,7 @@ export default {
         res = await captureOrder(env, m[1], ctx, request);
       } else if (url.pathname === "/api/square/checkout" && request.method === "POST") {
         fromShop();
-        await limit(env, request, "create", LIMITS.create);
+        await limit(env, request, "hosted", LIMITS.hosted);
         res = await squareCheckout(env, request, ctx);
       } else if (url.pathname === "/api/track" && request.method === "POST") {
         fromShop();
@@ -2069,7 +2255,7 @@ export default {
         res = await adminAuctions(env);
       } else if (adm && request.method === "POST") {
         await requireAdmin(env, request);
-        res = adm[2] === "close" ? await adminCloseAuction(env, adm[1]) : await adminOfferNext(env, adm[1], ctx);
+        res = adm[2] === "close" ? await adminCloseAuction(env, adm[1]) : adm[2] === "reserve" ? await adminSetReserve(env, request, adm[1]) : await adminOfferNext(env, adm[1], ctx);
       } else if (url.pathname === "/api/admin/paypal" && request.method === "GET") {
         await requireAdmin(env, request);
         res = await paypalStatus(env);
@@ -2078,7 +2264,7 @@ export default {
         res = await listOrders(env);
       } else if (a && request.method === "PATCH") {
         await requireAdmin(env, request);
-        res = await updateOrder(env, request, a[1]);
+        res = await updateOrder(env, request, a[1], ctx);
       } else {
         res = json({ error: "Not found" }, 404);
       }
@@ -2088,11 +2274,14 @@ export default {
       const status = e instanceof HttpError ? e.status : 500;
       if (status === 500) console.log("error", e.stack || e.message);
       if (e instanceof HttpError && e.code === "not_found" && pay) securityLog("bad_pay_link", request, { number: pay[1] });
-      return json({ error: e instanceof HttpError ? e.message : "Something went wrong. You have not been charged.", code: e.code || "error" }, status, headers);
+      return json({ error: e instanceof HttpError ? e.message : "Something went wrong on our side. If you were paying, check your email for a confirmation before trying again.", code: e.code || "error" }, status, headers);
     }
   },
-  // Hourly (wrangler.toml → [triggers] crons): unpaid orders lapse after 48 hours.
+  // Every 15 minutes (wrangler.toml → [triggers] crons): settle Square payments. On the hour: unpaid orders lapse.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(expireUnpaid(env).then((r) => console.log("expired", JSON.stringify(r))));
+    ctx.waitUntil((async () => {
+      await settleSquare(env).then((r) => console.log("settled", JSON.stringify(r)), (e) => console.log("settle failed", e.message));
+      if (new Date(event.scheduledTime).getUTCMinutes() < 15) console.log("expired", JSON.stringify(await expireUnpaid(env)));
+    })());
   },
 };

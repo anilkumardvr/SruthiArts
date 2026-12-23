@@ -15,7 +15,7 @@ import { InstagramIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
 import { petals } from "@/components/effects";
 import {
-  type Buyer, type OrderResult, COUNTRIES, DIAL, addressLines, api, countryName, deliveryPayload, fullPhone, regionsFor,
+  type Buyer, type OrderResult, ApiError, COUNTRIES, DIAL, addressLines, api, countryName, deliveryPayload, fullPhone, regionsFor,
   etransferAnswer, etransferFor, feeFor, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
@@ -398,7 +398,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
   const { shop, money, buyer, lines, currency, shipPayload } = useStore();
   const a = shop.artist;
   const { total } = useTotals();
-  const [state, setState] = React.useState<"loading" | "ready" | "busy" | "failed">("loading");
+  const [state, setState] = React.useState<"loading" | "ready" | "busy" | "failed" | "unclear">("loading");
   const [wallets, setWallets] = React.useState<{ apple: boolean; google: boolean }>({ apple: false, google: false });
   const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
   const [sandbox, setSandbox] = React.useState(false);
@@ -434,8 +434,9 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
 
   const pay = async (kind: "card" | "apple_pay" | "google_pay") => {
     const m = kind === "card" ? methods.current.card : kind === "apple_pay" ? methods.current.apple : methods.current.google;
-    if (!m || state === "busy") return;
+    if (!m || state === "busy" || state === "unclear") return;
     setMsg(null); setState("busy");
+    let sent = false; // the payment has left this page
     try {
       const { lines, buyer, total } = latest.current;
       const [givenName, ...rest] = buyer.name.trim().split(/\s+/);
@@ -450,9 +451,18 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
         return;
       }
       setMsg({ text: "Taking payment…" });
+      sent = true;
       const r = await postJson<OrderResult>(api(a, "/api/square/pay"), { items: itemsPayload(lines), delivery: deliveryPayload(buyer), sourceId: t.token, method: kind, ...shipPayload() });
       onDone({ kind: "paid", r });
     } catch (e) {
+      // The connection dropped or the server couldn't get an answer from Square: the buyer may have been charged, so
+      // the pay buttons stay off. The server finishes the order (and emails them) or releases the pieces by itself.
+      const code = e instanceof ApiError ? String(e.data.code || "error") : "offline";
+      if (sent && ["offline", "error", "payment_unclear"].includes(code)) {
+        setState("unclear");
+        setMsg({ text: code === "payment_unclear" ? (e as Error).message : "We lost the connection while taking your payment, so please don't pay again yet. If it went through, you'll get a confirmation email within about 30 minutes. If not, nothing is charged.", error: true });
+        return;
+      }
       setState("ready"); setMsg({ text: (e as Error).message, error: true });
     }
   };
@@ -478,7 +488,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
         </>
       ) : (
         <>
-          <div className={cn("grid gap-2.5", state === "busy" && "pointer-events-none opacity-60")}>
+          <div className={cn("grid gap-2.5", (state === "busy" || state === "unclear") && "pointer-events-none opacity-60")}>
             {wallets.apple && (
               <button type="button" onClick={() => pay("apple_pay")} aria-label="Pay with Apple Pay" className="h-12 w-full rounded-full bg-black text-[17px] font-medium text-white"> Pay</button>
             )}

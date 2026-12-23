@@ -113,7 +113,7 @@ The Worker works at its `*.workers.dev` address, but a custom domain looks tidie
 
 ## 9. Auctions (timed bidding)
 
-Auctions run on the same Worker: one small **Durable Object** per auction keeps the bids and takes them one at a time, an alarm closes it at the end time, and an hourly **Cron Trigger** handles unpaid orders: at 36 hours Sruthi gets one WhatsApp reminder per unpaid PayPal.me order, and at 48 hours it's cancelled. Bidders confirm their email with a 6-digit code sent by **Resend**. Everything works on the `workers.dev` address; no custom domain is needed.
+Auctions run on the same Worker: one small **Durable Object** per auction keeps the bids and takes them one at a time, an alarm closes it at the end time, and a **Cron Trigger** (every 15 minutes) handles unpaid orders: at 36 hours Sruthi gets one WhatsApp reminder per unpaid PayPal.me order, and at 48 hours it's cancelled. Bidders confirm their email with a 6-digit code sent by **Resend**. Everything works on the `workers.dev` address; no custom domain is needed.
 
 ### 9a. Resend (order emails, bidder codes, outbid and winner emails)
 
@@ -139,7 +139,7 @@ Bidder logins are signed with a secret only the Worker knows. Generate a long ra
 
 - `[[durable_objects.bindings]]`: `AUCTION` → class `Auction`
 - `[[migrations]]` tag `v1` with `new_sqlite_classes = ["Auction"]` (SQLite-backed, available on the free plan)
-- `[triggers] crons = ["0 * * * *"]` (hourly)
+- `[triggers] crons = ["*/15 * * * *"]` (every 15 minutes)
 
 The migration runs once, on the next deploy. **Never edit or delete a migration that has been deployed**; add a new one with a new tag instead.
 
@@ -159,13 +159,13 @@ A deploy with the placeholder fails with an error about the KV namespace, and no
 
 Then redeploy the Worker, either way:
 - **With wrangler (recommended):** `cd worker && npx wrangler deploy`. This applies the binding, the migration and the cron from `wrangler.toml` in one go. Pushing to `main` does the same through `.github/workflows/worker.yml` when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets are set.
-- **From the dashboard:** Worker → **Edit code**, paste the new `worker/worker.js`, **Deploy**. Then **Settings → Bindings → Add → Durable Object**: variable `AUCTION`, class `Auction`, and **Settings → Triggers → Cron Triggers → Add** `0 * * * *`. If the dashboard doesn't offer the `Auction` class, deploy once with wrangler instead.
+- **From the dashboard:** Worker → **Edit code**, paste the new `worker/worker.js`, **Deploy**. Then **Settings → Bindings → Add → Durable Object**: variable `AUCTION`, class `Auction`, and **Settings → Triggers → Cron Triggers → Add** `*/15 * * * *`. If the dashboard doesn't offer the `Auction` class, deploy once with wrangler instead.
 
-Check: the Worker's address shows `"auctions": true` on the health page once `RESEND_API_KEY` and `BIDDER_SECRET` are set, and **Triggers → Cron Triggers** lists `0 * * * *`.
+Check: the Worker's address shows `"auctions": true` on the health page once `RESEND_API_KEY` and `BIDDER_SECRET` are set, and **Triggers → Cron Triggers** lists `*/15 * * * *`.
 
 ### 9d. Running an auction
 
-Studio → **+ New post** → switch on **Auction**, then set the starting bid, bid step, end time (your local time) and an optional reserve. The piece appears in **Auctions** above the shop, not in the cart. **Studio → Auctions** shows every bidder's name, email, amount and time, and has **Close now** and **Offer to next bidder**. The winner gets an email with a private link to pay within 48 hours (it isn't a public PayPal.me link, so only the winner can pay the order). If they don't pay, the hourly cron cancels their order and tells you on WhatsApp; then use **Offer to next bidder**.
+Studio → **+ New post** → switch on **Auction**, then set the starting bid, bid step, end time (your local time) and an optional reserve (kept on the checkout server, never in the public repo). The piece appears in **Auctions** above the shop, not in the cart. **Studio → Auctions** shows every bidder's name, email, amount and time, and has **Close now** and **Offer to next bidder**. The winner gets an email with a private link to pay within 48 hours (it isn't a public PayPal.me link, so only the winner can pay the order). If they don't pay, the hourly cron cancels their order and tells you on WhatsApp; then use **Offer to next bidder**.
 
 ## 10. Switching to automatic PayPal checkout (PayPal Business + REST app)
 
@@ -181,7 +181,7 @@ Auction winners pay the same way: PayPal Checkout when it's switched on, otherwi
 
 ## 11. Square card checkout (Canada and US)
 
-Buyers in Canada and the US pay by card, Apple Pay or Google Pay on Square's secure page, then come back to the shop and see "Payment successful". The Worker prices the cart, holds the pieces for an hour, and marks the order paid only after Square confirms the full amount. Payouts go to the bank account linked in Square.
+Buyers in Canada and the US pay by card, Apple Pay or Google Pay on Square's secure page, then come back to the shop and see "Payment successful". The Worker prices the cart, reserves the pieces before charging (so the same piece can't be sold twice), and marks the order paid only after Square confirms the full amount. Payouts go to the bank account linked in Square.
 
 1. **Square app:** developer.squareup.com → Applications → **SruthiArts Website**.
 2. **Location ID (not secret):** in the app, open **Locations** and copy the location ID — the **Sandbox** one first. In Cloudflare → Workers → **sruthiarts-checkout** → Settings → Variables and Secrets → **Add** → type *Text*, name `SQUARE_LOCATION_ID`, paste it.
@@ -191,7 +191,7 @@ Buyers in Canada and the US pay by card, Apple Pay or Google Pay on Square's sec
 6. **Test in sandbox:** buy something with a Canadian address and pay with Square's test card **4111 1111 1111 1111**, any future expiry, CVV 111, postal code any valid one. You should land back on the shop with "Payment successful", get the email, and see the order under Orders. Cancel the test order in the Studio afterwards (it puts the piece back).
 7. **Go live** (after Square approves your account): repeat steps 2–4 with the **Production** location ID, access token and webhook, then set `SQUARE_ENV` to `production` (Cloudflare variable, or `worker/wrangler.toml`) and redeploy.
 
-Unpaid Square checkouts are cancelled by the hourly job once the hour is up: the payment page is deleted and the pieces go back on sale. The buyer gets no email for an abandoned checkout.
+Unpaid checkouts on Square's hosted page are cancelled after 30 to 45 minutes: the payment page is deleted and the pieces go back on sale. If Square doesn't answer during a card payment, the buyer is asked not to pay again, and the same job finds out within about 25 minutes whether it was paid: it then confirms the order, or puts the pieces back. The buyer gets no email for an abandoned checkout.
 
 ## Troubleshooting
 

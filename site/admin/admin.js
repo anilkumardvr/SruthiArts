@@ -231,8 +231,8 @@
       days.length > 1 ? el("div", { class: "ins-chart-wrap" }, el("small", { class: "muted", text: "Page views, last 14 days" }), chart) : null,
       el("p", { class: "muted small", text: "Your own visits on this device aren't counted." }));
   }
-  async function adminPost(path) {
-    const res = await fetch(`${checkoutApi()}${path}`, { method: "POST", headers: { authorization: `Bearer ${S.token}` } });
+  async function adminPost(path, body) {
+    const res = await fetch(`${checkoutApi()}${path}`, { method: "POST", headers: { authorization: `Bearer ${S.token}`, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;
@@ -661,16 +661,19 @@
       // Auction: sold to the highest bidder by a set time instead of at a fixed price. The end time is typed in local
       // time and saved in UTC.
       const localInput = (iso) => { const t = Date.parse(iso); if (!Number.isFinite(t)) return ""; const x = new Date(t); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`; };
-      d._auction = d._auction || (d.auction ? { on: true, start: d.auction.start, increment: d.auction.increment, endsAt: localInput(d.auction.endsAt), reserve: d.auction.reserve || "" } : { on: false, start: "", increment: 5, endsAt: localInput(new Date(Date.now() + 7 * 864e5).toISOString()), reserve: "" });
+      // The reserve isn't in the listing (that file is public): the checkout server keeps it.
+      const known = editing && (S.auctions || []).find((x) => x.id === existing.id);
+      const oldReserve = known ? known.reserveAmount || "" : (d.auction && d.auction.reserve) || "";
+      d._auction = d._auction || (d.auction ? { on: true, start: d.auction.start, increment: d.auction.increment, endsAt: localInput(d.auction.endsAt), reserve: oldReserve, reserveUnknown: !known && oldReserve === "" } : { on: false, start: "", increment: 5, endsAt: localInput(new Date(Date.now() + 7 * 864e5).toISOString()), reserve: "" });
       const au = d._auction;
-      const aBind = (key, attrs) => el("input", { ...attrs, value: au[key] ?? "", oninput: (e) => { au[key] = e.target.value; } });
+      const aBind = (key, attrs) => el("input", { ...attrs, value: au[key] ?? "", oninput: (e) => { au[key] = e.target.value; if (key === "reserve") au.reserveUnknown = false; } });
       const auFields = el("div", { class: "auction-fields", hidden: !au.on },
         el("div", { class: "row2" },
           el("label", { class: "field" }, el("span", { text: `Starting bid (${S.settings.currency || "CAD"})` }), aBind("start", { type: "number", inputmode: "decimal", min: 1, step: "any", placeholder: "100", id: "au-start" })),
           el("label", { class: "field" }, el("span", { text: "Bid step" }), aBind("increment", { type: "number", inputmode: "decimal", min: 1, step: "any", placeholder: "5", id: "au-inc" }), el("small", { text: "Each bid must beat the last by at least this." }))),
         el("div", { class: "row2" },
           el("label", { class: "field" }, el("span", { text: "Ends at" }), aBind("endsAt", { type: "datetime-local", id: "au-ends" }), el("small", { text: "Your local time. A bid in the last 2 minutes adds 2 minutes." })),
-          el("label", { class: "field" }, el("span", { text: "Reserve (optional)" }), aBind("reserve", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: "No reserve", id: "au-reserve" }), el("small", { text: "Lowest price you'll accept. Kept private." }))));
+          el("label", { class: "field" }, el("span", { text: "Reserve (optional)" }), aBind("reserve", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: au.reserveUnknown ? "Not loaded" : "No reserve", id: "au-reserve" }), el("small", { text: au.reserveUnknown ? "Couldn't load the current reserve. Leave empty to keep it, or type a new one (0 for none)." : "Lowest price you'll accept. Kept private." }))));
       const priceRow = el("div", { class: "row2", hidden: au.on });
       const auToggle = el("label", { class: "switch" }, el("input", { type: "checkbox", id: "au-on", checked: au.on, onchange: (e) => { au.on = e.target.checked; auFields.hidden = !au.on; priceRow.hidden = au.on; } }), el("span", { text: "Auction: sell to the highest bidder" }));
       // Delivery cost for this item, per country. Empty = the shop's default (Settings → Delivery).
@@ -740,7 +743,7 @@
     async function share() {
       const title = String(d.title || "").trim();
       const au = d._auction || { on: false };
-      let auction;
+      let auction, reserveToSave = null;
       if (au.on) {
         const start = Number(au.start), increment = Number(au.increment), endsAt = new Date(au.endsAt), reserve = String(au.reserve ?? "").trim() === "" ? 0 : Number(au.reserve);
         if (!(start > 0)) return toast("Add a starting bid.", "err");
@@ -748,7 +751,9 @@
         if (!Number.isFinite(endsAt.getTime())) return toast("Choose when the auction ends.", "err");
         if (endsAt.getTime() <= Date.now() && !(editing && existing.auction && existing.auction.endsAt === endsAt.toISOString())) return toast("The end time has to be in the future.", "err");
         if (!(reserve >= 0)) return toast("Reserve must be a number, or empty.", "err");
-        auction = { start, increment, endsAt: endsAt.toISOString(), ...(reserve > 0 ? { reserve } : {}) };
+        auction = { start, increment, endsAt: endsAt.toISOString() };
+        if (!au.reserveUnknown) reserveToSave = reserve;
+        if (!checkoutApi()) return toast("Auctions need the checkout server. Connect it in Settings → Checkout first.", "err");
         d.price = start; d.quantity = editing ? d.quantity : 1;
       }
       const price = Number(d.price);
@@ -827,6 +832,8 @@
         else { delete item.group; delete item.variant; delete item.swatch; }
         for (const k of ["medium", "width", "height"]) if (item[k] === undefined) delete item[k]; // cleared on edit: remove it
         const path = `content/items/${id}.json`;
+        // Before the listing goes live, so nobody can win below the reserve.
+        if (auction && reserveToSave !== null) await adminPost(`/api/admin/auctions/${id}/reserve`, { reserve: reserveToSave });
         const r = await putJson(path, item, `Admin: ${editing ? "update" : "add"} ${id}`, editing ? (await getJson(path)).sha : undefined);
         setP(100);
         const saved = { ...item, id, _sha: r.content.sha, _path: path, _new: !editing };
@@ -1012,7 +1019,7 @@
           : o.payment === "auction"
           ? el("p", {}, `Won at auction by ${o.buyer && o.buyer.name}${o.rank > 1 ? ` (offered as bidder #${o.rank})` : ""}. They were emailed a link to pay `, el("b", { text: orderMoney(o.amount, o.currency) }), " plus delivery. Check PayPal for ", el("b", { text: o.number }), ".")
           : o.payment === "square"
-            ? el("p", {}, "Customer is paying ", el("b", { text: orderMoney(o.amount, o.currency) }), " by card on Square. This confirms by itself once they pay; if they don't finish within an hour, it's cancelled and the pieces go back on sale. Nothing to do.")
+            ? el("p", {}, "Customer is paying ", el("b", { text: orderMoney(o.amount, o.currency) }), " by card on Square. This confirms by itself once they pay; if they don't finish within about 45 minutes, it's cancelled and the pieces go back on sale. Nothing to do.")
           : o.payment === "etransfer"
             ? el("p", {}, "Customer was asked to send an Interac e-Transfer of ", el("b", { text: orderMoney(o.amount, o.currency) }), ` to ${o.payTo || "your e-Transfer email"}. When it arrives in the bank (look for `, el("b", { text: o.number }), " in the message, or their name), mark it paid. The pieces are reserved until then.")
             : el("p", {}, "Customer was sent to your PayPal.me to pay ", el("b", { text: orderMoney(o.amount, o.currency) }), ". When it shows in PayPal (look for ", el("b", { text: o.number }), " or their name), mark it paid. The pieces are reserved until then.");
@@ -1058,7 +1065,8 @@
 
   function downloadCsv(orders) {
     const head = ["Order", "Date", "Status", "Item", "Qty", "Name", "Email", "Phone", "Method", "Address line 1", "Address line 2", "City", "Province/State", "Postal code", "Country", "Note", "Items total", "Delivery", "GST/HST", "Paid", "Currency", "Tracking", "Payer (PayPal)", "PayPal email", "PayPal transaction ID"];
-    const esc = (v) => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    // Text a buyer typed that starts like a formula (=, +, -, @) gets a leading ' so Excel shows it instead of running it.
+    const esc = (v) => { const raw = String(v == null ? "" : v); const s = typeof v === "string" && /^[=+\-@\t\r]/.test(raw) && !/^[+-]?[\d\s().-]+$/.test(raw) ? `'${raw}` : raw; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = [head];
     orders.forEach((o) => o.items.forEach((l) => {
       const a = o.delivery.address || {};
