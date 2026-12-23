@@ -453,9 +453,9 @@ function rateOptions(rates) {
 }
 // A short fingerprint of what was quoted (pieces, quantities, destination), so a quote can't be reused for a
 // heavier cart or a farther address.
-async function quoteSig(wanted, delivery) {
+async function quoteSig(wanted, delivery, tag = "") {
   const a = delivery.address;
-  const raw = JSON.stringify([[...wanted.entries()].sort(), a.country, a.region, a.postal.replace(/\s/g, ""), a.city.toLowerCase()]);
+  const raw = JSON.stringify([[...wanted.entries()].sort(), a.country, a.region, a.postal.replace(/\s/g, ""), a.city.toLowerCase(), ...(tag ? [tag] : [])]);
   const h = await crypto.subtle.digest("SHA-256", enc.encode(raw));
   return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -507,11 +507,16 @@ async function shippingQuote(env, request) {
   const ship = shippingOf(settings);
   const delivery = readDelivery(body.delivery, ship);
   if (delivery.method !== "ship") return none("pickup");
-  const wanted = readWanted(body);
-  const sig = await quoteSig(wanted, delivery);
+  return json(await liveQuote(env, request, { settings, delivery, wanted: readWanted(body) }));
+}
+// The live quote itself, for a cart or an auction win. For a win, `price` is the winning bid (the declared customs
+// value) and `tag` the order number, so a quote for one order can't be used on another.
+async function liveQuote(env, request, { settings, delivery, wanted, price = 0, tag = "" }) {
+  const none = (reason) => ({ options: [], reason });
+  const sig = await quoteSig(wanted, delivery, tag);
   // Same cart and address within the hour: reuse the quote (no new Chit Chats call).
   const cached = await env.ORDERS.get(`shipsig1:${sig}`, "json");
-  if (cached && cached.id && cached.options) return json({ id: cached.id, options: cached.options });
+  if (cached && cached.id && cached.options) return { id: cached.id, options: cached.options };
   // At most 30 fresh quotes an hour from one connection (each one is a Chit Chats call).
   const ip = request.headers.get("cf-connecting-ip") || "local";
   const rlKey = `qrl:${ip}:${new Date().toISOString().slice(0, 13)}`;
@@ -523,8 +528,9 @@ async function shippingQuote(env, request) {
   let value = 0;
   for (const [id, qty] of wanted) {
     const { data: item } = await loadItem(env, id);
-    entries.push({ item, qty, id });
-    value += (Number(item.price) || 0) * qty;
+    const unit = price || Number(item.price) || 0;
+    entries.push({ item, qty, id, unit });
+    value += unit * qty;
   }
   const box = parcelOf(entries, settings);
   if (!box) return none("no_parcel");
@@ -536,9 +542,9 @@ async function shippingQuote(env, request) {
     description: "Handmade artwork", value: money(value), value_currency: "cad", package_contents: "merchandise",
     package_type: "parcel", size_unit: "cm", size_x: box.x, size_y: box.y, size_z: box.z, weight_unit: "g", weight: box.weight,
     postage_type: "unknown", ship_date: "today",
-    ...(intl ? { line_items: entries.map(({ item, qty }) => ({
+    ...(intl ? { line_items: entries.map(({ item, qty, unit }) => ({
       quantity: qty, description: clean(`Handmade ${item.category ? String(item.category).replace(/-/g, " ") : "artwork"}: ${item.title}`, 120),
-      value_amount: money(Number(item.price) || 0), currency_code: "cad", origin_country: "CA",
+      value_amount: money(unit), currency_code: "cad", origin_country: "CA",
       hs_tariff_code: hs10(item.hsCode) || HS_BY_CATEGORY[item.category] || "9701910000",
       weight: Math.max(1, Math.floor(num((item.parcel || {}).weight))), weight_unit: "g",
     })) } : {}),
@@ -563,16 +569,16 @@ async function shippingQuote(env, request) {
   const rec = { id, sig, options, box, at: Date.now() };
   await env.ORDERS.put(`shipq:${id}`, JSON.stringify(rec), { expirationTtl: 3 * 3600 });
   await env.ORDERS.put(`shipsig1:${sig}`, JSON.stringify({ id, options }), { expirationTtl: 3600 });
-  return json({ id, options });
+  return { id, options };
 }
 // The live price the buyer chose, if the quote is still valid for this exact cart and address; else null.
-async function quotedShipping(env, body, wanted, delivery) {
+async function quotedShipping(env, body, wanted, delivery, tag = "") {
   const q = body && body.ship;
   if (!q || !env.ORDERS || !delivery || delivery.method !== "ship") return null;
   const id = clean(q.quote, 60), opt = clean(q.option, 60);
   if (!/^[0-9a-f-]{36}$/.test(id) || !opt) return null;
   const rec = await env.ORDERS.get(`shipq:${id}`, "json");
-  if (!rec || rec.sig !== (await quoteSig(wanted, delivery))) return null;
+  if (!rec || rec.sig !== (await quoteSig(wanted, delivery, tag))) return null;
   const o = (rec.options || []).find((x) => x.id === opt);
   return o ? { price: Number(money(o.price)), label: o.label, days: o.days, service: o.id } : null;
 }
@@ -1625,13 +1631,16 @@ async function awardAuction(env, cfg, offer) {
 
   const ship = shippingOf(settings);
   const payUrl = `${shopUrl(env)}/#pay/${number}/${order.payToken}`;
+  // Measured pieces get today's Chit Chats price for the winner's address; others the flat fees.
+  const won = await readRepoJson(env, itemFile(cfg.id)).catch(() => null);
+  const live = chitReady(env) && won && won.data && parcelOf([{ item: won.data, qty: 1 }], settings);
   const totals = [["Canada", ship.CA], ["USA", ship.US], ["rest of the world", ship.intl]].map(([k, fee]) => `${k} ${fmtMoney(offer.amount + fee, currency)}`);
   const deadline = new Date(order.payBy).toUTCString().replace(/:\d\d GMT$/, " GMT");
   const intro = offer.rank === 1
     ? `Congratulations! You won the auction for “${cfg.title}” with your bid of ${fmtMoney(offer.amount, currency)}.`
     : `Good news: “${cfg.title}” is now offered to you at your bid of ${fmtMoney(offer.amount, currency)}, because the winning bidder didn't complete payment.`;
   await quietly(sendEmail(env, offer.email, offer.rank === 1 ? `You won “${cfg.title}” — please pay within 48 hours` : `“${cfg.title}” is yours if you'd like it`,
-    `Hi ${offer.name},\n\n${intro}\n\nPlease pay within 48 hours (by ${deadline}). Choose delivery or pickup and pay here:\n${payUrl}\n\nWith delivery: ${totals.join(" · ")}.${settings.tax && settings.tax.enabled && order.addTax ? " GST/HST is added for addresses in Canada." : ""}${ship.pickup ? ` Pickup is free: ${fmtMoney(offer.amount, currency)}.` : ""}\n\nThis link is just for you, so please don't share it.\n\nYour order number is ${number}.\n\nThank you for supporting my art!\nSruthi`), "winner email");
+    `Hi ${offer.name},\n\n${intro}\n\nPlease pay within 48 hours (by ${deadline}). ${ship.pickup ? "Choose delivery or pickup" : "Enter your address"} and pay here:\n${payUrl}\n\n${live ? "Delivery is added at today's price for your address, shown before you pay." : `With delivery: ${totals.join(" · ")}.`}${settings.tax && settings.tax.enabled && order.addTax ? " GST/HST is added for addresses in Canada." : ""}${ship.pickup ? ` Pickup is free: ${fmtMoney(offer.amount, currency)}.` : ""}\n\nThis link is just for you, so please don't share it.\n\nYour order number is ${number}.\n\nThank you for supporting my art!\nSruthi`), "winner email");
   await quietly(notifyText(env, [`Auction ${offer.rank === 1 ? "won" : `offered to bidder #${offer.rank}`}: ${cfg.title}`, `${fmtMoney(offer.amount, currency)} by ${offer.name} (${offer.email})`, `Order ${number}, awaiting payment until ${deadline}`, stock.ok ? "Piece marked sold." : "Piece NOT marked sold — check the studio."]), "whatsapp");
   return { number };
 }
@@ -1727,13 +1736,29 @@ async function paySummary(env, number, token) {
   });
 }
 // Saves where it goes and works out the total with the delivery fee (the server decides, as for the cart).
-async function setPayDelivery(env, found, raw) {
+const winWanted = (order) => new Map([[order.items[0].id, 1]]);
+// Today's Chit Chats price for a winner's address. No options (piece not measured, Chit Chats down): the flat fee applies.
+async function payQuote(env, request, number) {
+  const body = await request.json().catch(() => ({}));
+  const { order } = await payOrder(env, number, body.t);
+  payable(order);
+  if (!chitReady(env)) return json({ options: [], reason: "not_configured" });
+  const settings = ((await readRepoJson(env, "content/settings.json")) || {}).data || {};
+  const delivery = readDelivery({ ...body.delivery, email: order.buyer.email }, shippingOf(settings));
+  if (delivery.method !== "ship") return json({ options: [], reason: "pickup" });
+  try { return json(await liveQuote(env, request, { settings, delivery, wanted: winWanted(order), price: Number(order.subtotal), tag: number })); }
+  catch (e) { console.log("auction quote failed", e.message); return json({ options: [], reason: "unavailable" }); }
+}
+async function setPayDelivery(env, found, body) {
+  const raw = body.delivery;
   const { order, key } = found;
   payable(order);
   const settings = ((await readRepoJson(env, "content/settings.json")) || {}).data || {};
   const ship = shippingOf(settings);
   const delivery = readDelivery({ ...raw, email: order.buyer.email }, ship);
-  const shipping = Number(money(feeFor(delivery, ship)));
+  const quoted = await quotedShipping(env, body, winWanted(order), delivery, order.number);
+  const shipping = quoted ? quoted.price : Number(money(feeFor(delivery, ship)));
+  if (quoted) delivery.service = `${quoted.label}${quoted.days ? ` (${quoted.days})` : ""}`;
   const subtotal = Number(money(order.subtotal));
   const tax = order.addTax ? taxOf(settings, delivery, subtotal + shipping) : null;
   for (const k of ["tax", "taxLabel", "taxNumber"]) delete order[k]; // the address may have changed
@@ -1777,7 +1802,7 @@ async function payDelivery(env, request, number, ctx) {
     await squareRelease(env, found.order);
     if ((await squareFinalize(env, found.key, ctx)).paid) throw new HttpError(409, "This order is already paid. Thank you!", "paid");
   }
-  const { order, settings } = await setPayDelivery(env, found, body.delivery);
+  const { order, settings } = await setPayDelivery(env, found, body);
   if (payModeFor(env, settings) === "square") order.payUrl = await auctionSquareLink(env, found.key, order, settings);
   if (!order.payUrl) throw new HttpError(503, "Online payment isn't set up yet. Please message Sruthi on Instagram.", "no_paypal");
   return json({ ok: true, amount: Number(order.amount), shipping: order.shipping, currency: order.currency, payUrl: order.payUrl });
@@ -1785,7 +1810,7 @@ async function payDelivery(env, request, number, ctx) {
 async function payCreatePaypal(env, request, number) {
   const body = await request.json().catch(() => ({}));
   const found = await payOrder(env, number, body.t);
-  const { order, settings } = await setPayDelivery(env, found, body.delivery);
+  const { order, settings } = await setPayDelivery(env, found, body);
   if (payModeFor(env, settings) !== "paypal") throw new HttpError(400, "Card checkout isn't switched on. Use the PayPal link instead.", "no_checkout");
   const l = order.items[0];
   const unit = {
@@ -1998,7 +2023,7 @@ export default {
       const a = decodeURIComponent(url.pathname).match(/^\/api\/admin\/orders\/(order:[0-9]+:[A-Z0-9]+)$/);
       const au = url.pathname.match(/^\/api\/auctions\/([a-z0-9-]{1,80})(\/bid)?$/);
       const adm = url.pathname.match(/^\/api\/admin\/auctions\/([a-z0-9-]{1,80})\/(close|offer-next)$/);
-      pay = url.pathname.match(/^\/api\/pay\/(SA-[A-Z0-9]{4,16})(?:\/(delivery|paypal|capture))?$/);
+      pay = url.pathname.match(/^\/api\/pay\/(SA-[A-Z0-9]{4,16})(?:\/(delivery|quote|paypal|capture))?$/);
       if (url.pathname === "/" && request.method === "GET") {
         res = json({ ok: true, checkout: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.GITHUB_TOKEN), paypalme: Boolean(env.GITHUB_TOKEN && env.ORDERS), etransfer: Boolean(env.GITHUB_TOKEN && env.ORDERS), square: squareReady(env), squareEnv: env.SQUARE_ENV === "production" ? "production" : "sandbox", paypalEnv: env.PAYPAL_ENV || "sandbox", orders: Boolean(env.ORDERS), whatsapp: Boolean((env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY) || (env.WHATSAPP_TOKEN && env.WHATSAPP_TO)), login: Boolean(env.GITHUB_OAUTH_CLIENT_ID), auctions: Boolean(env.AUCTION && env.ORDERS && env.BIDDER_SECRET && env.RESEND_API_KEY) });
       } else if (url.pathname === "/auth" && request.method === "GET") {
@@ -2063,7 +2088,7 @@ export default {
       } else if (pay && pay[2] && request.method === "POST") {
         fromShop();
         await limit(env, request, "pay", LIMITS.pay);
-        res = pay[2] === "delivery" ? await payDelivery(env, request, pay[1], ctx) : pay[2] === "paypal" ? await payCreatePaypal(env, request, pay[1]) : await payCapture(env, request, pay[1], ctx);
+        res = pay[2] === "quote" ? await payQuote(env, request, pay[1]) : pay[2] === "delivery" ? await payDelivery(env, request, pay[1], ctx) : pay[2] === "paypal" ? await payCreatePaypal(env, request, pay[1]) : await payCapture(env, request, pay[1], ctx);
       } else if (url.pathname === "/api/admin/auctions" && request.method === "GET") {
         await requireAdmin(env, request);
         res = await adminAuctions(env);

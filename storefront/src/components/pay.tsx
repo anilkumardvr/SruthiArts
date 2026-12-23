@@ -16,7 +16,7 @@ import {
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
-import { useStore } from "@/store";
+import { type ShipOption, useStore } from "@/store";
 
 // The auction winner's pay page: the email links to #pay/<order number>/<token>.
 type PayInfo = {
@@ -44,7 +44,23 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
   const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const box = React.useRef<HTMLDivElement>(null);
-  const fee = b.method === "pickup" ? 0 : b.country === "CA" ? info.ship.CA : b.country === "US" ? info.ship.US : info.ship.intl;
+  // Today's Chit Chats price, fetched once the address is complete; without one, the flat fee applies.
+  const [quote, setQuote] = React.useState<{ key: string; id?: string; option?: ShipOption }>({ key: "" });
+  const quoteKey = b.method === "ship" && !validateBuyer(b) ? [b.country, b.region, b.postal, b.city, b.line1, b.line2].join("|").toLowerCase() : "";
+  React.useEffect(() => {
+    if (!quoteKey) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      postJson<{ id?: string; options?: ShipOption[] }>(api(a, `/api/pay/${number}/quote`), { t: token, delivery: deliveryPayload(b) })
+        .then((r) => alive && setQuote({ key: quoteKey, id: r.id, option: r.options?.[0] }))
+        .catch(() => alive && setQuote({ key: quoteKey }));
+    }, 700);
+    return () => { alive = false; clearTimeout(t); };
+  }, [quoteKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quoting = Boolean(quoteKey) && quote.key !== quoteKey;
+  const live = quoteKey && quote.key === quoteKey && quote.id ? quote.option : undefined;
+  const shipBody = live ? { ship: { quote: quote.id, option: live.id } } : {};
+  const fee = b.method === "pickup" ? 0 : live ? live.price : b.country === "CA" ? info.ship.CA : b.country === "US" ? info.ship.US : info.ship.intl;
   const tax = info.addTax ? taxFor(a, b, info.subtotal + fee) : { amount: 0, label: "" };
   const total = Math.round((info.subtotal + fee + tax.amount) * 100) / 100;
   const regions = regionsFor(b.country);
@@ -59,7 +75,7 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
     if (info.mode !== "paypal") {
       setBusy(true); setMsg(null);
       try {
-        const r = await postJson<{ payUrl: string }>(api(a, `/api/pay/${number}/delivery`), { t: token, delivery: deliveryPayload(b) });
+        const r = await postJson<{ payUrl: string }>(api(a, `/api/pay/${number}/delivery`), { t: token, delivery: deliveryPayload(b), ...shipBody });
         // Square's secure page; it comes back to /?paid=… and the shop confirms the payment there.
         if (info.mode === "square") { setMsg({ text: "Opening Square's secure page…" }); window.location.assign(r.payUrl); return; }
         setPayUrl(r.payUrl); setStage("pay");
@@ -77,7 +93,7 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
         style: { layout: "vertical", shape: "pill", color: "gold", label: "pay", height: 48 },
         createOrder: async () => {
           setMsg(null);
-          try { return (await postJson<{ id: string }>(api(a, `/api/pay/${number}/paypal`), { t: token, delivery: deliveryPayload(b) })).id; }
+          try { return (await postJson<{ id: string }>(api(a, `/api/pay/${number}/paypal`), { t: token, delivery: deliveryPayload(b), ...shipBody })).id; }
           catch (e) { setMsg({ text: (e as Error).message, error: true }); throw e; }
         },
         onApprove: async (data: { orderID: string }, actions: { restart: () => void }) => {
@@ -143,14 +159,14 @@ function PayBody({ number, token, info, onDone }: { number: string; token: strin
           )}
           <dl className="bg-muted/60 space-y-1.5 rounded-2xl p-4 text-sm">
             <div className="flex justify-between"><dt className="text-muted-foreground">Winning bid</dt><dd>{money(info.subtotal)}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted-foreground">{b.method === "pickup" ? "Pickup" : "Delivery"}</dt><dd>{fee ? money(fee) : "Free"}</dd></div>
-            {tax.amount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">{tax.label}</dt><dd>{money(tax.amount)}</dd></div>}
+            <div className="flex justify-between"><dt className="text-muted-foreground">{b.method === "pickup" ? "Pickup" : live ? `Delivery · ${live.label}` : "Delivery"}</dt><dd>{quoting ? "Checking today's price…" : fee ? money(fee) : "Free"}</dd></div>
+            {!quoting && tax.amount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">{tax.label}</dt><dd>{money(tax.amount)}</dd></div>}
             <Separator className="my-2" />
-            <div className="flex justify-between text-base font-semibold"><dt>Total</dt><dd data-testid="pay-total">{money(total)} {info.currency}</dd></div>
+            <div className="flex justify-between text-base font-semibold"><dt>Total</dt><dd data-testid="pay-total">{quoting ? "…" : `${money(total)} ${info.currency}`}</dd></div>
           </dl>
           {err && <p role="alert" className="text-destructive text-sm">{err[1]}</p>}
           {msg && <p role="status" className={cn("text-sm", msg.error ? "text-destructive" : "text-muted-foreground")}>{msg.text}</p>}
-          <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? "Saving…" : "Continue to payment"}</Button>
+          <Button type="submit" size="lg" className="w-full" disabled={busy || quoting}>{busy ? "Saving…" : quoting ? "Getting today's delivery price…" : "Continue to payment"}</Button>
         </form>
       ) : info.mode === "paypalme" ? (
         <div className="space-y-4 text-center">
