@@ -223,7 +223,7 @@ function WorkMedia({ media, title }: { media: string[]; title: string }) {
                 ? <video src={`${src}#t=0.1`} controls muted playsInline loop preload="metadata" aria-label={label(k)} className="size-full bg-black object-contain" />
                 : (
                   <button type="button" onClick={enlarge} aria-label={`View ${label(k)} full screen`} className="block size-full cursor-zoom-in outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset">
-                    <FadeImage src={src} alt={label(k)} loading="lazy" draggable={false} className="size-full object-contain" />
+                    <FadeImage src={src} alt={label(k)} loading="lazy" draggable={false} className="size-full object-cover transition-transform duration-500 hover:scale-[1.04]" />
                   </button>
                 )}
             </CarouselItem>
@@ -273,8 +273,7 @@ export function Works() {
           const media = own.length ? own : pieces.map((p) => photosOf(p)[0]).filter(Boolean).slice(0, 6);
           return (
             <li key={i} className="bg-card/70 flex flex-col overflow-hidden rounded-[1.6rem] border shadow-sm">
-              {/* Tall frame: her photos are mostly portrait, and each one shows whole (never cropped). */}
-              <div className="bg-secondary/70 aspect-[3/4] overflow-hidden">
+              <div className="bg-secondary/70 aspect-[4/3] overflow-hidden">
                 <WorkMedia media={media} title={w.title || ""} />
               </div>
               <div className="flex flex-1 flex-col gap-2 p-5 sm:p-6">
