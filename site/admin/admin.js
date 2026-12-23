@@ -688,7 +688,7 @@
       const pc = (d._parcel = d._parcel || { weight: (d.parcel && d.parcel.weight) || "", l: (d.parcel && d.parcel.l) || "", w: (d.parcel && d.parcel.w) || "", h: (d.parcel && d.parcel.h) || "", hs: d.hsCode || "" });
       const pIn = (k, ph, extra = {}) => el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: ph, value: pc[k], id: `parcel-${k}`, oninput: (e) => { pc[k] = e.target.value; }, ...extra });
       const parcelFields = el("div", { class: "field" },
-        el("span", { text: "Packed for shipping (for live delivery prices)" }),
+        el("span", { text: `Packed for shipping${editing ? "" : " (required)"}` }),
         el("div", { class: "fees fees4" },
           el("label", { class: "field" }, el("span", { text: "Weight (g)" }), pIn("weight", "e.g. 1200")),
           el("label", { class: "field" }, el("span", { text: "Length (cm)" }), pIn("l", "35")),
@@ -696,7 +696,7 @@
           el("label", { class: "field" }, el("span", { text: "Depth (cm)" }), pIn("h", "5"))),
         el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
           el("input", { type: "text", placeholder: "Leave empty for the usual code (e.g. 9701.91.0000 for paintings)", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
-        el("small", { text: "Weigh and measure the piece as you'd pack it. With these filled in, buyers see today's Chit Chats prices at checkout; without them, the delivery costs above are used." }));
+        el("small", { text: "Pack the piece as you'd ship it, then weigh and measure the box. Buyers see today's Chit Chats price for exactly these numbers; without them, the delivery costs above are used." }));
       // Colour options: posts sharing a design name show as one post in the shop, with a swatch for each colour.
       const groups = [...new Set(S.items.map((x) => String(x.group || "").trim()).filter(Boolean))];
       const swatchIn = el("input", { type: "color", id: "var-swatch", value: /^#[0-9a-f]{6}$/i.test(String(d.swatch || "")) ? d.swatch : "#e8d9b0", oninput: (e) => { d.swatch = e.target.value; } });
@@ -773,6 +773,12 @@
       const pv = {};
       const pcr = d._parcel || {};
       const pFilled = ["weight", "l", "w", "h"].filter((k) => String(pcr[k] ?? "").trim() !== "");
+      if (!editing && pFilled.length < 4) {
+        const miss = ["weight", "l", "w", "h"].find((k) => !pFilled.includes(k));
+        const box = document.getElementById(`parcel-${miss}`);
+        if (box) { box.scrollIntoView({ block: "center" }); box.focus(); }
+        return toast("Add the packed weight, length, width and depth, so buyers get the right delivery price.", "err");
+      }
       if (pFilled.length && pFilled.length < 4) return toast("For live delivery prices, fill in the weight and all three sizes (or leave all four empty).", "err");
       for (const k of pFilled) {
         const n = Number(pcr[k]);

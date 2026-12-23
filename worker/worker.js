@@ -397,7 +397,7 @@ const addressText = (d) => (d.method === "pickup" ? "Pickup" : [d.address.line1,
 
 // ---------- Live delivery prices (Chit Chats) ----------
 // Each piece can have its packed weight (g) and box size (cm) in the Studio ("parcel"). The cart ships as one box:
-// weights added (+ packing allowance), the footprint of the largest piece, and the pieces' depths stacked.
+// weights added, the footprint of the largest piece, and the pieces' depths stacked.
 // Chit Chats returns rates when a shipment is created with postage_type "unknown"; we read them and delete the
 // draft straight away (nothing is bought). Prices charged are Chit Chats' fees before tax; the shop's own GST/HST
 // on delivery is added at checkout like before.
@@ -423,8 +423,9 @@ const hs10 = (code) => { const d = String(code || "").replace(/\D/g, "").slice(0
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 function parcelOf(entries, settings) {
   // entries: [{ item, qty }]. Null when any piece has no weight or size yet.
+  // The Studio asks for the packed weight and size, so nothing is added unless settings.shipping.packingGrams is set.
   const s = (settings && settings.shipping) || {};
-  const packing = Number.isFinite(Number(s.packingGrams)) && Number(s.packingGrams) >= 0 ? Number(s.packingGrams) : 150;
+  const packing = num(s.packingGrams);
   let weight = packing, x = 0, y = 0, z = 0;
   for (const { item, qty } of entries) {
     const p = item.parcel || {};
@@ -434,7 +435,7 @@ function parcelOf(entries, settings) {
     const [a, b] = [Math.max(l, wd), Math.min(l, wd)];
     x = Math.max(x, a); y = Math.max(y, b); z += h * qty;
   }
-  return { weight: Math.round(weight), x: Math.ceil(x + 2), y: Math.ceil(y + 2), z: Math.ceil(z + 2) }; // +2 cm for padding
+  return { weight: Math.ceil(weight), x: Math.ceil(x), y: Math.ceil(y), z: Math.ceil(z) };
 }
 const FEE_FIELDS = ["postage_fee", "insurance_fee", "delivery_fee", "tariff_fee", "broker_conveyance_fee", "shipment_items_fee", "fda_prior_notification_fee", "ioss_customs_duty_fee", "ioss_broker_line_item_fee", "union_handling_fee", "union_handling_broker_fee"];
 function rateOptions(rates) {
@@ -539,7 +540,7 @@ async function shippingQuote(env, request) {
       quantity: qty, description: clean(`Handmade ${item.category ? String(item.category).replace(/-/g, " ") : "artwork"}: ${item.title}`, 120),
       value_amount: money(Number(item.price) || 0), currency_code: "cad", origin_country: "CA",
       hs_tariff_code: hs10(item.hsCode) || HS_BY_CATEGORY[item.category] || "9701910000",
-      weight: Math.round(num((item.parcel || {}).weight)), weight_unit: "g",
+      weight: Math.max(1, Math.floor(num((item.parcel || {}).weight))), weight_unit: "g",
     })) } : {}),
   };
   let created;
