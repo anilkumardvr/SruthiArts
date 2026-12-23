@@ -1544,6 +1544,13 @@ const readEmail = (v) => {
   return email;
 };
 
+// Every code from 000000 to 999999 is equally likely: numbers above the last full million are drawn again.
+function sixDigitCode() {
+  let n;
+  do { n = crypto.getRandomValues(new Uint32Array(1))[0]; } while (n >= 4294000000);
+  return String(n % 1000000).padStart(6, "0");
+}
+
 async function bidderStart(env, request) {
   biddingReady(env);
   const body = await request.json().catch(() => ({}));
@@ -1553,7 +1560,7 @@ async function bidderStart(env, request) {
   const eh = await sha256(email);
   if (!(await underLimit(env, `rl:bstart:ip:${ipOf(request)}:${iso(Date.now()).slice(0, 13)}`, 10, 3700))) throw new HttpError(429, "Too many codes requested from this connection. Please try again in an hour.", "rate");
   if (!(await underLimit(env, `rl:bstart:em:${eh}:${Math.floor(Date.now() / 600000)}`, 3, 660))) throw new HttpError(429, "We've just sent codes to this email. Check your inbox (and spam), or try again in 10 minutes.", "rate");
-  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  const code = sixDigitCode();
   await env.ORDERS.put(`bcode:${eh}`, JSON.stringify({ h: await hmac(env.BIDDER_SECRET, `${email}:${code}`), name, exp: Date.now() + CODE_TTL_S * 1000, tries: 0 }), { expirationTtl: CODE_TTL_S });
   try {
     await sendEmail(env, email, `Your Sruthi Arts bidding code: ${code}`, `Hi ${name},\n\nYour code is ${code}\n\nEnter it on the auction page to start bidding. It expires in 10 minutes.\n\nIf you didn't ask for this, you can ignore this email.\n\nSruthi Arts`);
