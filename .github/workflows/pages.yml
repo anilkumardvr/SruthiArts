@@ -76,7 +76,7 @@ jobs:
             test -f "storefront/dist/$f" || { echo "::error::storefront/dist/$f is missing"; exit 1; }
           done
           test -d storefront/dist/images/paintings || { echo "::error::storefront/dist/images/paintings is missing"; exit 1; }
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # Same package actions/upload-pages-artifact makes, but keeping .well-known/ (Apple Pay domain verification
       # for Square) — that action drops every dot-folder.
       - name: Package the site for GitHub Pages
