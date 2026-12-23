@@ -48,7 +48,7 @@ export function Lightbox({ media, title, start, open, onOpenChange }: { media: s
               <Carousel setApi={setApi} opts={{ loop: false, startIndex: start }} aria-label={`${title} photos and videos`} className="size-full [&>div]:size-full">
                 <CarouselContent className="ml-0 h-full">
                   {media.map((src, k) => (
-                    <CarouselItem key={`${src}-${k}`} className="grid h-full place-items-center px-2 pl-2 sm:px-16"
+                    <CarouselItem key={`${src}-${k}`} className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center px-2 pl-2 sm:px-16"
                       onClick={(e) => { if (e.target === e.currentTarget) onOpenChange(false); }}>
                       {isVideo(src)
                         ? <video src={src} controls playsInline loop autoPlay={k === start} aria-label={label(k)} className="max-h-full max-w-full rounded-lg bg-black" />
