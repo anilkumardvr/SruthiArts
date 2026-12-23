@@ -89,7 +89,7 @@ export function MusicButton() {
         <input ref={picker} type="file" accept="audio/*" hidden onChange={(e) => {
           const f = e.target.files && e.target.files[0];
           if (!f) return;
-          setSrc(URL.createObjectURL(f));
+          setSrc(encodeURI(URL.createObjectURL(f))); // always a blob: address made by the browser
           setTimeout(play, 50);
         }} />
       )}
