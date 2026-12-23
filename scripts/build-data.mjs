@@ -33,7 +33,9 @@ const items = readdirSync(join(ROOT, "content/items"))
     if (item.auction && typeof item.auction === "object") {
       const a = item.auction;
       const endsAt = Date.parse(a.endsAt);
-      item.auction = { start: Number(a.start), increment: Number(a.increment), endsAt: Number.isFinite(endsAt) ? new Date(endsAt).toISOString() : a.endsAt, ...(Number(a.reserve) > 0 ? { reserve: Number(a.reserve) } : {}) };
+      item.auction = { start: Number(a.start), increment: Number(a.increment), endsAt: Number.isFinite(endsAt) ? new Date(endsAt).toISOString() : a.endsAt };
+      // The reserve price is private: the checkout server keeps it, and it must never reach the public shop data.
+      if (a.reserve !== undefined) console.warn(`::warning::content/items/${f}: auction.reserve is public here. Save the piece again in the Studio to make it private.`);
     } else delete item.auction;
     return item;
   })

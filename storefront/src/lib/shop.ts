@@ -20,7 +20,7 @@ export type Painting = {
   // Delivery cost for this item (set in the Studio). Empty = the shop's default for that country.
   shipping?: { CA?: number; US?: number; IN?: number };
   // Timed auction instead of a fixed price: bids go through the checkout server, not the cart.
-  auction?: { start: number; increment: number; endsAt: string; reserve?: number };
+  auction?: { start: number; increment: number; endsAt: string };
   // Colour options: items with the same "group" (the design's name) show as one post with colour swatches, like a
   // shirt in several colours. Each colour is still its own item with its own photos, stock and price.
   group?: string;
@@ -373,7 +373,7 @@ export class ApiError extends Error {
 export async function postJson<T = Record<string, unknown>>(url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(typeof data.error === "string" ? data.error : "Something went wrong. You have not been charged.", data);
+  if (!res.ok) throw new ApiError(typeof data.error === "string" ? data.error : "Something went wrong on our side. If you were paying, check your email for a confirmation before trying again.", data);
   return data as T;
 }
 

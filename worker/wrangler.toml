@@ -62,10 +62,10 @@ new_sqlite_classes = ["Auction"]
 tag = "v2"
 new_sqlite_classes = ["Stats"]
 
-# Hourly: cancel orders still unpaid after 48 hours (PayPal.me stock goes back on sale; auction wins can then be
+# Every 15 minutes: finish card payments that got no clear answer and end lapsed card holds. On the hour: cancel orders still unpaid after 48 hours (PayPal.me stock goes back on sale; auction wins can then be
 # offered to the next bidder in the studio).
 [triggers]
-crons = ["0 * * * *"]
+crons = ["*/15 * * * *"]
 
 # Secrets are never stored in this file. Set them with `npx wrangler secret put NAME` or in the dashboard:
 #   SQUARE_ACCESS_TOKEN, SQUARE_WEBHOOK_SIGNATURE_KEY,
