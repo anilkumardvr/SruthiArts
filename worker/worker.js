@@ -641,6 +641,7 @@ async function prepareCart(env, body) {
 
   const lines = [];
   const fees = [];
+  const unweighed = []; // pieces with no packed weight and size, so Chit Chats can't price them
   const choices = readChoices(body);
   const pooled = new Map(); // shared counts: how many this cart takes from each
   for (const [id, qty] of wanted) {
@@ -663,10 +664,16 @@ async function prepareCart(env, body) {
       lines.push({ id, title: `${String(item.title).slice(0, 120)}${picked ? ` (${picked})` : ""}`.slice(0, 250), qty: part.qty, price: Number(money(price)), image: item.image || "", ...(picked ? { options: picked } : {}) });
     }
     if (delivery) fees.push(itemShipFee(item, delivery, ship));
+    if (!parcelOf([{ item, qty }], settings)) unweighed.push(item.title);
   }
   const subtotal = Number(money(lines.reduce((t, l) => t + l.price * l.qty, 0)));
   // A live Chit Chats price the buyer chose (checked against this exact cart and address), else the manual fees.
   const live = delivery ? await quotedShipping(env, body, wanted, delivery) : null;
+  // USA: the manual fee doesn't cover the import duty, so an order there needs a live price.
+  if (!live && delivery && delivery.method === "ship" && delivery.address.country === "US" && chitReady(env)) {
+    if (unweighed.length) throw new HttpError(409, `We can't send “${unweighed[0]}” to the USA yet. Please remove it from your cart. You have not been charged.`, "no_us_shipping");
+    throw new HttpError(409, "Today's delivery price to the USA isn't available right now. You have not been charged. Please go back to the delivery step and try again in a moment.", "no_us_rate");
+  }
   const shipping = live ? live.price : delivery ? Number(money(fees.length ? Math.max(...fees) : feeFor(delivery, ship))) : 0;
   if (delivery && live) delivery.service = `${live.label}${live.days ? ` (${live.days})` : ""}`;
   const tax = taxOf(settings, delivery, subtotal + shipping);

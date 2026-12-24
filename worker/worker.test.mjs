@@ -61,6 +61,10 @@ function world({ items, square = {}, github = {} } = {}) {
       const oid = u.pathname.split("/").pop(); const l = w.links.get(oid);
       return l ? reply({ order: { total_money: { amount: l.total, currency: l.currency }, tenders: l.paid ? [{ payment_id: l.paid }] : [] } }) : reply({}, 404);
     }
+    if (u.hostname === "chitchats.com") {
+      if (w.chitDown) return reply({}, 503);
+      return m === "POST" ? reply({ shipment: { id: "S1", rates: [{ postage_type: "intl", postage_description: "Intl", postage_fee: "9.65", tariff_fee: "15.01" }] } }) : reply({});
+    }
     if (u.hostname === "api.resend.com") { w.emails.push(body); return reply({}); }
     if (u.hostname === "api.callmebot.com") { w.alerts.push(u.searchParams.get("text")); return reply({}); }
     throw new Error(`unexpected call: ${u}`);
@@ -320,4 +324,22 @@ test("the last shared clock, wanted in different colours at once: sold once", as
   const rs = await Promise.all(["mint", "rose", "peach"].map((id, i) => w.call("/api/square/pay", cart({ [id]: 1 }), { ip: `8.8.8.${i}` })));
   assert.equal(rs.filter((r) => r.paid).length, 1); assert.equal(w.payments.length, 1); assert.equal(w.items.mint.quantity, 0);
   assert.equal((await w.call("/api/square/pay", cart({ rose: 1 }), { ip: "8.8.8.9" })).status, 409);
+});
+
+test("USA: only a live delivery price is accepted, never the manual fee; Canada still has the manual fee", async () => {
+  const parcel = { weight: 100, l: 40, w: 26 };
+  const w = world({ items: { moon: { quantity: 5, parcel }, clock: { quantity: 5 } } });
+  Object.assign(w.env, { CHITCHATS_CLIENT_ID: "1", CHITCHATS_TOKEN: "t" });
+  const us = { ...delivery, address: { ...delivery.address, city: "Orlando", region: "FL", postal: "32801", country: "US" } };
+  const none = await w.call("/api/square/pay", cart({ moon: 1 }, { delivery: us }));
+  assert.equal(none.status, 409); assert.match(none.error, /isn't available right now/);
+  const clock = await w.call("/api/square/pay", cart({ moon: 1, clock: 1 }, { delivery: us }));
+  assert.equal(clock.status, 409); assert.match(clock.error, /clock.*USA/);
+  assert.equal(w.payments.length, 0); assert.equal(w.items.moon.quantity, 5); assert.equal(w.items.clock.quantity, 5);
+  const q = await w.call("/api/shipping/quote", { items: [{ id: "moon", qty: 1 }], delivery: us });
+  assert.equal(q.options[0].price, 24.66); assert.equal(q.options[0].duty, 15.01);
+  const paid = await w.call("/api/square/pay", cart({ moon: 1 }, { delivery: us, ship: { quote: q.id, option: "intl" } }));
+  assert.equal(paid.paid, true); assert.equal(paid.total, 124.66); assert.equal(w.items.moon.quantity, 4);
+  const ca = await w.call("/api/square/pay", cart({ clock: 1 }));
+  assert.equal(ca.paid, true); assert.equal(ca.total, 115);
 });
