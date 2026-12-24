@@ -125,10 +125,12 @@ export const DEFAULT_PAGES = {
 
 export const text = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v : fallback);
 
-// "Acrylic on canvas · 40 × 50 cm", "Vinyl · 7 cm", or "" — only what's filled in.
+// Sizes are saved in centimetres and shown in inches: quarter inches exactly (11.75), anything else to 0.1.
+export const inches = (cm: number) => { const v = cm / 2.54, q = Math.round(v * 4) / 4; return Math.abs(v - q) < 0.015 && q > 0 ? q : Math.round(v * 10) / 10; };
+// "Acrylic on canvas · 16 × 20 in", "Vinyl · 3 in", or "" — only what's filled in.
 export function spec(p: Painting) {
   const w = Number(p.width) > 0 ? Number(p.width) : 0, h = Number(p.height) > 0 ? Number(p.height) : 0;
-  const size = w && h ? `${w} × ${h} cm` : w || h ? `${w || h} cm` : "";
+  const size = w && h ? `${inches(w)} × ${inches(h)} in` : w || h ? `${inches(w || h)} in` : "";
   return [String(p.medium || "").trim(), size].filter(Boolean).join(" · ");
 }
 export const stockOf = (p: Painting) => (p.status === "sold" ? 0 : Number.isFinite(Number(p.quantity)) ? Math.max(0, Number(p.quantity)) : 1);
