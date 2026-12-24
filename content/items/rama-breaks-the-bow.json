@@ -12,5 +12,13 @@
   "medium": "Acrylic on paper",
   "quantity": 1,
   "status": "available",
-  "date": "2026-12-24T15:37:00"
+  "date": "2026-12-24T15:37:00",
+  "price": 30,
+  "parcel": {
+    "kind": "envelope",
+    "weight": 100,
+    "l": 30.48,
+    "w": 22.86,
+    "h": 0.7
+  }
 }
