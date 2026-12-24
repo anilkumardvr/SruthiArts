@@ -31,6 +31,7 @@ export type Painting = {
   // "See it framed": frameImage is the painting alone, squared up, drawn into a frame in the viewer. Display only.
   framed?: boolean;
   frameImage?: string;
+  parcel?: { weight?: number; l?: number; w?: number; h?: number; kind?: string }; // packed for shipping: grams, cm
   bestseller?: boolean; // shown first in the shop with a "Bestseller" tag
   // Choices the buyer makes for this piece (made to order), e.g. { name: "Numbers", choices: ["Roman", "Standard"] }.
   // They don't change the price or stock; the choice goes with the order.
@@ -140,6 +141,8 @@ export const stockOf = (p: Painting) => (p.status === "sold" ? 0 : Number.isFini
 // Items with the same stock id draw from one shared count (blank pieces painted in the colour the buyer picks).
 export const stockId = (p: Painting) => p.stockWith || p.id;
 export const sharesStock = (ps: Painting[], p: Painting) => ps.some((x) => x !== p && stockId(x) === stockId(p));
+// Without a packed weight and size there is no live delivery price, which orders to the USA need.
+export const hasParcel = (p: Painting) => Boolean(p.parcel && Number(p.parcel.weight) > 0 && Number(p.parcel.l) > 0 && Number(p.parcel.w) > 0);
 export const isFramed = (p: Painting) => p.framed === true && Boolean(p.frameImage);
 export const isSold = (p: Painting) => stockOf(p) === 0;
 export const isAuction = (p: Painting) => Boolean(p.auction && typeof p.auction === "object");

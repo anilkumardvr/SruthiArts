@@ -21,7 +21,7 @@ export type CartStep = "cart" | "details" | "pay" | "done";
 // Live delivery prices (Chit Chats) for the cart and address, fetched when the buyer reaches Payment.
 // "none": no live prices (not set up, a piece has no weight yet, or Chit Chats didn't answer) → the manual fees.
 export type ShipOption = { id: string; label: string; days: string; tracked?: string; price: number; duty?: number };
-export type ShipQuote = { key: string; status: "idle" | "loading" | "ready" | "none"; id?: string; options: ShipOption[]; chosen?: string };
+export type ShipQuote = { key: string; status: "idle" | "loading" | "ready" | "none"; id?: string; options: ShipOption[]; chosen?: string; reason?: string };
 
 function loadCart(): CartItem[] {
   try {
@@ -76,6 +76,7 @@ type Store = {
   applyStock: (stock?: { id: string; left: number }[]) => void;
   shipQuote: ShipQuote;
   chooseShip: (id: string) => void;
+  retryShip: () => void; // ask for the live delivery price again
   shipOption: ShipOption | null;               // the live option being charged, if any
   shipPayload: () => { ship?: { quote: string; option: string } };
 };
@@ -263,6 +264,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
   const shipKey = cartStep === "pay" && buyer.method === "ship" && lines.length && !validateBuyer(buyer)
     ? JSON.stringify([lines.map((c) => [c.id, c.qty]), buyer.country, buyer.region, buyer.postal.replace(/\s/g, "").toUpperCase(), buyer.city.trim().toLowerCase(), buyer.line1.trim(), buyer.line2.trim()])
     : "";
+  const [shipTry, setShipTry] = React.useState(0);
   React.useEffect(() => {
     if (!shipKey || shipKey === shipQuote.key) return;
     let alive = true;
@@ -277,14 +279,15 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
         const d = await res.json();
         if (!alive) return;
         const options: ShipOption[] = Array.isArray(d.options) ? d.options.filter((o: ShipOption) => o && o.id && Number(o.price) > 0) : [];
-        setShipQuote(res.ok && d.id && options.length ? { key: shipKey, status: "ready", id: d.id, options, chosen: options[0].id } : { key: shipKey, status: "none", options: [] });
+        setShipQuote(res.ok && d.id && options.length ? { key: shipKey, status: "ready", id: d.id, options, chosen: options[0].id } : { key: shipKey, status: "none", options: [], reason: typeof d.reason === "string" ? d.reason : undefined });
       } catch {
         if (alive) setShipQuote({ key: shipKey, status: "none", options: [] });
       }
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shipKey]);
+  }, [shipKey, shipTry]);
+  const retryShip = React.useCallback(() => { setShipQuote({ key: "", status: "idle", options: [] }); setShipTry((n) => n + 1); }, []);
   const shipLive = Boolean(shipKey) && shipQuote.key === shipKey && shipQuote.status === "ready";
   const shipOption = shipLive ? shipQuote.options.find((o) => o.id === shipQuote.chosen) || null : null;
   const chooseShip = React.useCallback((id: string) => setShipQuote((q) => ({ ...q, chosen: id })), []);
@@ -298,7 +301,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
     lines, count, subtotal, inCart, held, addToCart, setQty, removeLine, clearCart, bump,
     cartOpen, cartStep, cartNotes, openCart, showCart, closeCart, setCartStep,
     buyer, setBuyer, savedBuyer, remember, setRemember, rememberBuyer, forgetSavedBuyer, applyStock,
-    shipQuote: shipView, chooseShip, shipOption, shipPayload,
+    shipQuote: shipView, chooseShip, retryShip, shipOption, shipPayload,
   };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

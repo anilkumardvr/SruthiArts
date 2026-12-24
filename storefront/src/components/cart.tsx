@@ -16,7 +16,7 @@ import { Stepper } from "@/components/stepper";
 import { petals } from "@/components/effects";
 import {
   type Buyer, type OrderResult, ApiError, COUNTRIES, DIAL, addressLines, api, countryName, deliveryPayload, fullPhone, regionsFor,
-  etransferAnswer, etransferFor, feeFor, isFramed, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
+  etransferAnswer, etransferFor, feeFor, hasParcel, isFramed, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -517,8 +517,28 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
 // Step 3 wrapper: card / Apple Pay / Google Pay (Square). Interac e-Transfer is added for Canadian buyers only
 // if it's switched on in the Studio.
 type Method = "square" | "etransfer";
+// USA: the manual delivery fee doesn't cover the import duty, so paying needs a live price. The server checks it too.
+function NoUsPrice() {
+  const { shop, lines, retryShip, setCartStep } = useStore();
+  const ig = igHandle(shop.artist);
+  const stuck = lines.filter((c) => !hasParcel(c.p)).map((c) => c.p.title);
+  return (
+    <div role="alert" className="bg-secondary text-secondary-foreground space-y-3 rounded-2xl p-4 text-sm leading-relaxed">
+      {stuck.length ? (
+        <p>We can’t send {stuck.map((t) => `“${t}”`).join(", ")} to the USA yet. Please remove {stuck.length > 1 ? "them" : "it"} from your cart to continue.</p>
+      ) : (
+        <p>We couldn’t get today’s delivery price to the USA. Please try again in a moment.</p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {stuck.length ? <Button size="sm" onClick={() => setCartStep("cart")}>Edit cart</Button> : <Button size="sm" onClick={retryShip}>Try again</Button>}
+        {ig && <a className="text-primary underline underline-offset-4" href={igUrl(shop.artist)} target="_blank" rel="noopener">Ask @{ig}</a>}
+      </div>
+    </div>
+  );
+}
+
 function PayStep({ onDone }: { onDone: (d: Done) => void }) {
-  const { shop, buyer } = useStore();
+  const { shop, buyer, shipQuote, shipOption } = useStore();
   const a = shop.artist;
   const methods: Method[] = [];
   if (squareFor(a, buyer)) methods.push("square");
@@ -536,6 +556,9 @@ function PayStep({ onDone }: { onDone: (d: Done) => void }) {
         <Totals withFee />
       </div>
     );
+  }
+  if (buyer.method === "ship" && buyer.country === "US" && !shipOption && shipQuote.reason !== "not_configured") {
+    return <div className="space-y-4"><Recap />{shipQuote.status === "none" && <NoUsPrice />}</div>;
   }
   if (!methods.length) {
     return (
