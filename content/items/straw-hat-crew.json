@@ -10,5 +10,16 @@
   "medium": "Acrylic on canvas panel",
   "quantity": 1,
   "status": "available",
-  "date": "2026-12-24T14:50:00"
+  "date": "2026-12-24T14:50:00",
+  "price": 45,
+  "shipping": {
+    "CA": 20,
+    "US": 25,
+    "IN": 30
+  },
+  "parcel": {
+    "weight": 87,
+    "l": 25.4,
+    "w": 20.32
+  }
 }
