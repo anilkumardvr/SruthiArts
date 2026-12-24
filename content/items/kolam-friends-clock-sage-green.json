@@ -2,7 +2,7 @@
   "image": "images/paintings/kolam-friends-clock-sage-green-1.webp",
   "title": "Kolam Friends Clock – Sage Green",
   "category": "clocks",
-  "description": "Two friends sit together on a hand-painted clock face: one strings a jasmine garland while the other strikes a pose for a selfie, framed by a kolam (muggu) and fresh banana leaves. Sruthi paints every clock by hand in acrylics on a round wooden base and fits a quiet-running clock movement. Make it yours: choose Roman or standard numbers, in gold or black, and Sruthi fits them before your clock ships. Each one is painted by hand, so brushwork and small details differ a little from one to the next, making yours one of a kind.",
+  "description": "Two friends sit together on a hand-painted clock face: one strings a jasmine garland while the other strikes a pose for a selfie, framed by a kolam (muggu) and fresh banana leaves. Every clock is painted to order: pick your favourite colour, and Sruthi paints it for you by hand in acrylics on a round wooden base and fits a quiet-running clock movement. Make it yours: choose Roman or standard numbers, in gold or black. Each one is painted by hand, so brushwork and small details differ a little from the photos, making yours one of a kind.",
   "price": 40,
   "status": "available",
   "medium": "Acrylic on wood",
@@ -10,7 +10,6 @@
   "height": 30,
   "alt": "Hand-painted sage green wall clock with two women in saris, a jasmine garland, a kolam and banana leaves",
   "date": "2026-12-22T11:36:00",
-  "quantity": 1,
   "images": [
     "images/paintings/kolam-friends-clock-sage-green-1.webp",
     "images/paintings/kolam-friends-clock-sage-green-2.webp"
@@ -34,5 +33,6 @@
         "Black"
       ]
     }
-  ]
+  ],
+  "stockWith": "kolam-friends-clock-mint"
 }

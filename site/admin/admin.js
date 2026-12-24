@@ -71,7 +71,11 @@
   const nowLocal = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
   const relImg = (p) => String(p || "").trim().replace(/^\/+/, "").replace(/^site\//, "");
   const imgUrl = (p) => (p ? (p.startsWith("blob:") ? p : `https://raw.githubusercontent.com/${REPO}/${BRANCH}/site/${relImg(p)}`) : "");
-  const stockOf = (it) => (it.status === "sold" ? 0 : Number.isFinite(Number(it.quantity)) ? Math.max(0, Math.floor(Number(it.quantity))) : 1);
+  // Colours painted to order share one count: "stockWith" is the id of the post that keeps it.
+  const holderOf = (it) => (it.stockWith && S.items.find((x) => x.id === it.stockWith)) || it;
+  const sharersOf = (it) => S.items.filter((x) => holderOf(x) === holderOf(it));
+  const stockOf = (it) => (it.stockWith && holderOf(it) === it ? 0 : countOf(holderOf(it)));
+  const countOf = (it) => (it.status === "sold" ? 0 : Number.isFinite(Number(it.quantity)) ? Math.max(0, Math.floor(Number(it.quantity))) : 1);
   const catLabel = (id) => (cats().find((c) => c.id === id) || { label: id || "Uncategorized" }).label;
   // "Rose Lantern" → "rose-lantern"; unique among the ids already taken.
   const uniqueId = (label, taken) => { const base = slugify(label) || "category"; let id = base, n = 2; while (taken.includes(id)) id = `${base}-${n++}`; return id; };
@@ -448,6 +452,7 @@
 
   function openPost(it) {
     let qty = stockOf(it);
+    const shared = sharersOf(it).length > 1;
     const out = el("output", { text: String(qty) });
     const saveStock = el("button", { class: "btn", hidden: true, onclick: () => update({ quantity: qty, status: qty > 0 ? "available" : "sold" }, qty > 0 ? `Stock updated: ${qty} available` : "Marked as sold") }, "Save stock");
     const bump = (d) => { qty = Math.max(0, Math.min(999, qty + d)); out.textContent = String(qty); out.classList.remove("bump"); void out.offsetWidth; out.classList.add("bump"); saveStock.hidden = qty === stockOf(it); };
@@ -462,12 +467,12 @@
         it.description ? el("p", { class: "cap", text: it.description }) : null,
         el("p", { class: "meta", text: [catLabel(it.category), specOf(it)].filter(Boolean).join(" · ") })),
       el("div", { class: "stock-card" },
-        el("div", {}, el("b", { text: "Available" }), el("small", { text: "Goes down by itself after each PayPal sale" })),
+        el("div", {}, el("b", { text: shared ? "Available in any colour" : "Available" }), el("small", { text: shared ? `One count for all ${sharersOf(it).length} colours. Goes down by itself after each sale.` : "Goes down by itself after each sale" })),
         el("div", { class: "stepper" }, el("button", { "aria-label": "One fewer", onclick: () => bump(-1) }, "−"), out, el("button", { "aria-label": "One more", onclick: () => bump(1) }, "+"))),
       el("div", { class: "post-actions" },
         saveStock,
         el("div", { class: "two" },
-          stockOf(it) > 0 ? el("button", { class: "btn light", onclick: () => update({ quantity: 0, status: "sold" }, "Marked as sold") }, "Mark as sold")
+          stockOf(it) > 0 ? el("button", { class: "btn light", onclick: () => update({ quantity: 0, status: "sold" }, "Marked as sold") }, shared ? "Mark all colours sold" : "Mark as sold")
             : el("button", { class: "btn light", onclick: () => update({ quantity: 1, status: "available" }, "Back in the shop") }, "Relist (1 available)"),
           el("a", { class: "btn light", href: `../#${it.id}`, target: "_blank", rel: "noopener" }, "View on site")),
         el("button", { class: "btn ghost", onclick: () => { confirmBox.hidden = false; confirmBox.scrollIntoView({ block: "nearest", behavior: "smooth" }); } }, "Delete post"),
@@ -475,14 +480,16 @@
 
     async function update(patch, msg) {
       try {
-        const { sha, data } = await getJson(it._path); // fresh copy: a sale may have changed stock
+        const h = holderOf(it); // a shared count is kept on one post
+        const { sha, data } = await getJson(h._path); // fresh copy: a sale may have changed stock
         const next = { ...data, ...patch };
-        const r = await putJson(it._path, next, `Admin: update ${it.id}`, sha);
-        Object.assign(it, next, { _sha: r.content.sha });
+        const r = await putJson(h._path, next, `Admin: update ${h.id}`, sha);
+        Object.assign(h, next, { _sha: r.content.sha });
         toast(msg); s.close(); render(true);
       } catch (e) { toast(e.message, "err"); }
     }
     async function remove() {
+      if (sharersOf(it).length > 1 && holderOf(it) === it) return toast("This post keeps the stock count for the other colours. Delete those first.", "err");
       try {
         await deleteFile(it._path, it._sha, `Admin: remove ${it.id}`);
         S.items = S.items.filter((x) => x !== it);
@@ -657,6 +664,7 @@
       shareBtn.disabled = false;
       const qOut = el("output", { text: String(d.quantity ?? 1) });
       const qBump = (n) => { d.quantity = Math.max(0, Math.min(999, Number(d.quantity || 0) + n)); qOut.textContent = String(d.quantity); qOut.classList.remove("bump"); void qOut.offsetWidth; qOut.classList.add("bump"); };
+      const sharedNow = editing && sharersOf(existing).length > 1;
       const bind = (key, attrs = {}) => el(attrs.tag || "input", { ...attrs, tag: null, value: d[key] ?? "", oninput: (e) => { d[key] = e.target.value; } });
       // Auction: sold to the highest bidder by a set time instead of at a fixed price. The end time is typed in local
       // time and saved in UTC.
@@ -710,7 +718,7 @@
             el("datalist", { id: "groups" }, groups.map((g) => el("option", { value: g })))),
           el("label", { class: "field" }, el("span", { text: "This colour" }), bind("variant", { type: "text", id: "var-name", maxlength: 40, placeholder: "e.g. Mint" }))),
         el("label", { class: "field swatch-field" }, el("span", { text: "Swatch" }), swatchIn),
-        el("small", { text: "Same design in other colours? Give each colour its own post with the same design name. The shop shows them as one post where buyers tap a colour, and each colour keeps its own photos, price and stock." }));
+        el("small", { text: "Same design in other colours? Give each colour its own post with the same design name. The shop shows them as one post where buyers tap a colour, and each colour keeps its own photos and price. A new colour of a painted-to-order design joins its shared stock." }));
       const catChips = el("div", { class: "cat-chips" }, cats().map((c) => el("button", { type: "button", class: "chip", "aria-pressed": String(d.category === c.id), onclick: (e) => { d.category = c.id; [...catChips.children].forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); } }, c.label)));
       renderMedia();
       body.replaceChildren(
@@ -727,7 +735,7 @@
           auToggle, auFields,
           (priceRow.append(
             el("label", { class: "field" }, el("span", { text: `Price (${S.settings.currency || "CAD"})` }), bind("price", { type: "number", inputmode: "decimal", min: 0, step: "1", placeholder: "249" })),
-            el("div", { class: "field" }, el("span", { text: "Quantity" }), el("div", { class: "stepper" }, el("button", { type: "button", "aria-label": "One fewer", onclick: () => qBump(-1) }, "−"), qOut, el("button", { type: "button", "aria-label": "One more", onclick: () => qBump(1) }, "+")))), priceRow),
+            sharedNow ? el("div", { class: "field" }, el("span", { text: "Quantity" }), el("small", { text: `${stockOf(existing)} left, shared by all colours. Change it on the post itself, under “Available in any colour”.` })) : el("div", { class: "field" }, el("span", { text: "Quantity" }), el("div", { class: "stepper" }, el("button", { type: "button", "aria-label": "One fewer", onclick: () => qBump(-1) }, "−"), qOut, el("button", { type: "button", "aria-label": "One more", onclick: () => qBump(1) }, "+")))), priceRow),
           shipFields,
           parcelFields,
           el("label", { class: "field" }, el("span", { text: "Medium (optional)" }), bind("medium", { type: "text", list: "mediums", placeholder: "e.g. Acrylic on canvas, Vinyl" }),
@@ -756,6 +764,14 @@
         if (!checkoutApi()) return toast("Auctions need the checkout server. Connect it in Settings → Checkout first.", "err");
         d.price = start; d.quantity = editing ? d.quantity : 1;
       }
+      // Painted-to-order colours share one count: a post added to such a design joins it.
+      const groupName = String(d.group || "").trim().slice(0, 80).toLowerCase();
+      const mates = groupName ? S.items.filter((x) => x !== existing && String(x.group || "").trim().toLowerCase() === groupName) : [];
+      const mate = mates.find((x) => x.stockWith);
+      const keeps = editing && S.items.some((x) => x.stockWith === existing.id); // this post holds the count
+      const stockWith = !keeps && mate ? mate.stockWith : "";
+      if (auction && (keeps || stockWith)) return toast("Colours that share their stock can't be auctioned. Use a separate post.", "err");
+      if (keeps && !mate) return toast("This post keeps the stock count for the other colours, so its design name has to stay the same.", "err");
       const price = Number(d.price);
       if (!title) return toast("Add a title first.", "err");
       if (!(price > 0)) return toast("Add a price.", "err");
@@ -808,13 +824,15 @@
         }
         const images = photos.map((ph) => ph.path);
         setP(70);
-        const qty = Math.max(0, Math.round(Number(d.quantity ?? 1)));
+        let qty = Math.max(0, Math.round(Number(d.quantity ?? 1)));
+        if (keeps) qty = countOf((await getJson(existing._path)).data); // a sale may have changed it since
         const item = {
           ...(editing ? stripPrivate(existing) : {}),
           title, category: d.category, image: images[0], images, alt: String(d.alt || "").trim() || title,
           description: String(d.description || "").trim() || title, medium, width, height, price,
           quantity: qty, status: qty > 0 ? "available" : "sold", date: editing ? existing.date || nowLocal() : nowLocal(),
         };
+        if (stockWith) { item.stockWith = stockWith; item.status = "available"; delete item.quantity; } else delete item.stockWith;
         if (auction) item.auction = auction; else delete item.auction; // switched off on edit: back to a fixed price
         if (Object.keys(ship).length) item.shipping = ship; else delete item.shipping;
         if (Object.keys(pv).length) item.parcel = pv; else delete item.parcel;
