@@ -292,3 +292,32 @@ test("a reserve saved the old way (in the listing) still works", async () => {
   assert.equal((await box.state(cfg)).reserve, "not_met");
   await box.setReserve(0); assert.equal((await box.state(cfg)).reserve, "none");
 });
+
+// Seven colours, one box of blank clocks: "stockWith" points at the item that keeps the count.
+const clocks = (n) => ({ mint: { quantity: n, group: "Clock" }, rose: { quantity: undefined, stockWith: "mint", group: "Clock" }, peach: { quantity: undefined, stockWith: "mint", group: "Clock" } });
+
+test("colours sharing one stock: a sale lowers the shared count, and only there", async () => {
+  const w = world({ items: clocks(9) });
+  const r = await w.call("/api/square/pay", cart({ rose: 2, peach: 1 }));
+  assert.equal(r.paid, true); assert.equal(w.items.mint.quantity, 6);
+  assert.equal(w.items.rose.quantity, undefined); assert.equal(w.items.rose.stockWith, "mint");
+  assert.deepEqual(r.items.map((l) => l.title), ["rose", "peach"]);
+  await w.call(`/api/admin/orders/${encodeURIComponent(w.orders()[0].key)}`, { status: "cancelled" }, { method: "PATCH", admin: true });
+  assert.equal(w.items.mint.quantity, 9, "cancelling gives all three back");
+});
+
+test("colours sharing one stock: a cart can't take more than the total, and a decline gives them back", async () => {
+  const w = world({ items: clocks(3) });
+  const over = await w.call("/api/square/pay", cart({ rose: 2, peach: 2 }));
+  assert.equal(over.status, 409); assert.match(over.error, /Only 3 left across all colours/); assert.equal(w.payments.length, 0); assert.equal(w.items.mint.quantity, 3);
+  w.square.decline = true;
+  await w.call("/api/square/pay", cart({ rose: 1, mint: 2 }));
+  assert.equal(w.payments.length, 0); assert.equal(w.items.mint.quantity, 3); assert.equal(w.items.mint.status, "available");
+});
+
+test("the last shared clock, wanted in different colours at once: sold once", async () => {
+  const w = world({ items: clocks(1) });
+  const rs = await Promise.all(["mint", "rose", "peach"].map((id, i) => w.call("/api/square/pay", cart({ [id]: 1 }), { ip: `8.8.8.${i}` })));
+  assert.equal(rs.filter((r) => r.paid).length, 1); assert.equal(w.payments.length, 1); assert.equal(w.items.mint.quantity, 0);
+  assert.equal((await w.call("/api/square/pay", cart({ rose: 1 }), { ip: "8.8.8.9" })).status, 409);
+});

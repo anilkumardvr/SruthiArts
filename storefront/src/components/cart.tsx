@@ -86,7 +86,7 @@ function StepsBar({ step }: { step: CartStep }) {
 
 // ---------- Step 1: cart ----------
 function CartView() {
-  const { shop, money, lines, setQty, removeLine, closeCart, setCartStep } = useStore();
+  const { shop, money, lines, held, setQty, removeLine, closeCart, setCartStep } = useStore();
   const a = shop.artist;
   return (
     <div className="space-y-4">
@@ -103,6 +103,7 @@ function CartView() {
           <ul className="divide-y">
             {lines.map((c) => {
               const left = Math.min(stockOf(c.p), 20);
+              const max = Math.max(c.qty, left - held(c.p, lineKey(c))); // other lines may use the same stock
               return (
                 <li key={lineKey(c)} className="flex gap-3.5 py-4 first:pt-0">
                   <img src={c.p.image} alt="" width={80} height={100} loading="lazy" className="bg-muted h-[100px] w-20 shrink-0 rounded-lg object-cover" />
@@ -113,7 +114,7 @@ function CartView() {
                     </div>
                     <p className="text-muted-foreground mt-0.5 text-[13px]">{money(c.p.price)} each · {left} available</p>
                     <div className="mt-2.5 flex items-center justify-between">
-                      <Stepper value={c.qty} min={1} max={left} onChange={(v) => setQty(lineKey(c), v)} label={c.p.title} />
+                      <Stepper value={c.qty} min={1} max={max} onChange={(v) => setQty(lineKey(c), v)} label={c.p.title} />
                       <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => removeLine(lineKey(c))}><Trash2 /> Remove</Button>
                     </div>
                   </div>

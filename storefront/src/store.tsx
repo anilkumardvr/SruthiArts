@@ -2,7 +2,7 @@ import * as React from "react";
 import { track } from "@/lib/track";
 
 import { type DisplayCurrency, useVisitorCurrency } from "@/lib/currency";
-import { type Buyer, type Painting, type Shop, api, cartOn as cartOnFor, deliveryPayload, emptyBuyer, fetchStock, forgetBuyer, isAuction, loadSavedBuyer, makeMoney, mergeStock, saveBuyer, stockOf, validateBuyer } from "@/lib/shop";
+import { type Buyer, type Painting, type Shop, api, cartOn as cartOnFor, deliveryPayload, emptyBuyer, fetchStock, forgetBuyer, isAuction, loadSavedBuyer, makeMoney, mergeStock, saveBuyer, sharesStock, stockId, stockOf, validateBuyer } from "@/lib/shop";
 
 // The cart lives in this browser only (localStorage). Prices, stock and delivery fees are checked again by the
 // checkout server, so nothing here decides what a buyer pays.
@@ -52,6 +52,7 @@ type Store = {
   count: number;
   subtotal: number;
   inCart: (id: string) => number;
+  held: (p: Painting, exceptKey?: string) => number; // in the cart from the same stock (every colour of a shared count)
   addToCart: (p: Painting, qty: number, opts?: Record<string, string>) => number;
   setQty: (key: string, qty: number) => void; // key: lineKey(line)
   removeLine: (key: string) => void;
@@ -146,18 +147,23 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
   const subtotal = lines.reduce((t, c) => t + Number(c.p.price) * c.qty, 0);
   const inCart = React.useCallback((id: string) => cartRef.current.filter((c) => c.id === id).reduce((t, c) => t + c.qty, 0), [cart]); // re-created when the cart changes so readers re-render
 
+  const held = React.useCallback((p: Painting, exceptKey?: string) => cartRef.current.reduce((t, c) => {
+    const q = paintingsRef.current.find((x) => x.id === c.id);
+    return q && stockId(q) === stockId(p) && lineKey(c) !== exceptKey ? t + c.qty : t;
+  }, 0), [cart]); // re-created when the cart changes so readers re-render
+
   // Returns how many were actually added (stock may cap it).
   const addToCart = React.useCallback((p: Painting, qty: number, opts?: Record<string, string>) => {
     if (isAuction(p)) return 0; // bids only
     const key = lineKey({ id: p.id, qty: 0, opts });
-    const others = cartRef.current.filter((c) => c.id === p.id && lineKey(c) !== key).reduce((t, c) => t + c.qty, 0);
+    const others = held(p, key);
     const left = Math.max(0, Math.min(stockOf(p), 20) - others);
     const before = cartRef.current.find((c) => lineKey(c) === key)?.qty || 0;
     const after = Math.min(left, before + qty);
     setCart((cs) => (cs.some((c) => lineKey(c) === key) ? cs.map((c) => (lineKey(c) === key ? { ...c, qty: after } : c)) : after > 0 ? [...cs, { id: p.id, qty: after, ...(opts ? { opts } : {}) }] : cs));
     setBump((b) => b + 1);
     return after - before;
-  }, [setCart]);
+  }, [setCart, held]);
 
   const setQty = React.useCallback((key: string, qty: number) => setCart((cs) => cs.map((c) => (lineKey(c) === key ? { ...c, qty } : c))), [setCart]);
   const removeLine = React.useCallback((key: string) => setCart((cs) => cs.filter((c) => lineKey(c) !== key)), [setCart]);
@@ -166,16 +172,18 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
   // Keep the cart honest after the shop data loads: drop sold-out pieces, cap quantities at what's left.
   const reconcile = React.useCallback((ps: Painting[], cs: CartItem[]) => {
     const notes: string[] = [];
-    const used = new Map<string, number>(); // how many of each piece earlier lines already hold
+    const used = new Map<string, number>(); // how many of each stock earlier lines already hold
     const next = cs.flatMap((c) => {
       const p = ps.find((x) => x.id === c.id);
       if (!p) return [];
       if (isAuction(p)) { notes.push(`“${p.title}” is now being auctioned, so it was removed. You can bid on it above the shop.`); return []; }
-      const left = stockOf(p) - (used.get(c.id) || 0);
+      const sid = stockId(p);
+      const left = stockOf(p) - (used.get(sid) || 0);
+      const what = sharesStock(ps, p) && p.group ? `Only ${stockOf(p)} left across all colours of “${p.group}”` : `Only ${stockOf(p)} of “${p.title}” left`;
       if (stockOf(p) === 0) { notes.push(`“${p.title}” has sold out and was removed.`); return []; }
-      if (left <= 0) { notes.push(`Only ${stockOf(p)} of “${p.title}” left, so your cart was updated.`); return []; }
-      if (c.qty > left) { notes.push(`Only ${stockOf(p)} of “${p.title}” left, so your cart was updated.`); used.set(c.id, stockOf(p)); return [{ ...c, qty: left }]; }
-      used.set(c.id, (used.get(c.id) || 0) + c.qty);
+      if (left <= 0) { notes.push(`${what}, so your cart was updated.`); return []; }
+      if (c.qty > left) { notes.push(`${what}, so your cart was updated.`); used.set(sid, stockOf(p)); return [{ ...c, qty: left }]; }
+      used.set(sid, (used.get(sid) || 0) + c.qty);
       return [c];
     });
     return { next, notes };
@@ -244,8 +252,9 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
   // Show the new stock straight away; the site itself refreshes about a minute later.
   const applyStock = React.useCallback((stock?: { id: string; left: number }[]) => {
     if (!stock || !stock.length) return;
+    // A shared count lowers every colour; the last entry for it is the newest number.
     setPaintings((ps) => ps.map((p) => {
-      const s = stock.find((x) => x.id === p.id);
+      const s = stock.filter((x) => { const q = ps.find((y) => y.id === x.id); return q && stockId(q) === stockId(p); }).pop();
       return s && typeof s.left === "number" ? { ...p, quantity: s.left, status: s.left > 0 ? "available" : "sold" } : p;
     }));
   }, [setPaintings]);
@@ -286,7 +295,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
     shop, money, currency, cartEnabled, setPaintings,
     price, approx: vc.approx, display: vc.display, chooseCurrency: vc.choose, canSwitchCurrency: vc.canSwitch,
     current, openPiece, closePiece,
-    lines, count, subtotal, inCart, addToCart, setQty, removeLine, clearCart, bump,
+    lines, count, subtotal, inCart, held, addToCart, setQty, removeLine, clearCart, bump,
     cartOpen, cartStep, cartNotes, openCart, showCart, closeCart, setCartStep,
     buyer, setBuyer, savedBuyer, remember, setRemember, rememberBuyer, forgetSavedBuyer, applyStock,
     shipQuote: shipView, chooseShip, shipOption, shipPayload,

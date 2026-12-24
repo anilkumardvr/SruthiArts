@@ -4,7 +4,7 @@ import { Copy as CopyIcon } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Badge } from "@/components/ui/badge";
 import { FadeImage } from "@/components/fade-image";
-import { cardsOf, categoriesOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, siblingsOf, spec, stockLabel, swatchOf } from "@/lib/shop";
+import { cardsOf, categoriesOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, sharesStock, siblingsOf, spec, stockLabel, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 import { recordLaunch } from "@/lib/launch";
@@ -108,7 +108,7 @@ export function Gallery() {
           const prices = members.filter((m) => !isSold(m)).map((m) => m.price);
           const low = prices.length ? Math.min(...prices) : p.price;
           const hot = !sold && isBestseller(shop.paintings, p);
-          const label = many ? (sold ? "Sold out" : `${members.length} colours`) : stockLabel(p);
+          const label = many && !sharesStock(shop.paintings, p) ? (sold ? "Sold out" : `${members.length} colours`) : stockLabel(p);
           return (
             <li key={p.id} className="card-in" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
               <button type="button" onClick={(e) => { recordLaunch(e.currentTarget.querySelector("img")); openPiece(idx); }} aria-label={`View ${name}, ${label}`} className="group block w-full cursor-pointer text-left outline-none transition-transform duration-150 active:scale-[.97]">

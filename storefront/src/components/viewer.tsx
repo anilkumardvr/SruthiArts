@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { FadeImage } from "@/components/fade-image";
 import { InstagramIcon, PayPalIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
-import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
+import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, sharesStock, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { useStore } from "@/store";
@@ -92,7 +92,7 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
 
 // Viewer buttons when the cart is on: quantity, Add to cart, Buy now.
 function CartBlock({ p }: { p: Painting }) {
-  const { price, inCart, addToCart, openCart } = useStore();
+  const { price, inCart, held, addToCart, openCart } = useStore();
   const left = Math.min(stockOf(p), 20);
   const [qty, setQty] = React.useState(1);
   const [added, setAdded] = React.useState(0);
@@ -100,7 +100,7 @@ function CartBlock({ p }: { p: Painting }) {
   const options = optionsOf(p);
   const [opts, setOpts] = React.useState<Record<string, string>>(() => Object.fromEntries(options.map((o) => [o.name, o.choices[0]])));
   const chosen = options.length ? opts : undefined;
-  const have = inCart(p.id);
+  const have = held(p); // every colour counts when they share one stock
   const room = left - have;
   return (
     <div className="space-y-3">
@@ -131,7 +131,7 @@ function CartBlock({ p }: { p: Painting }) {
         <Button size="lg" disabled={room < 1} onClick={() => setAdded(addToCart(p, qty, chosen))}>
           {room < 1 ? (have ? "All available are in your cart" : "Sold out") : `Add to cart · ${price(p.price * Math.min(qty, room))}`}
         </Button>
-        <Button size="lg" variant="outline" onClick={() => { const want = Math.min(qty, left); if (inCart(p.id) < want) addToCart(p, want - inCart(p.id), chosen); openCart("details"); }}>
+        <Button size="lg" variant="outline" onClick={() => { const want = Math.min(qty, inCart(p.id) + Math.max(0, room)); if (inCart(p.id) < want) addToCart(p, want - inCart(p.id), chosen); openCart("details"); }}>
           Buy now
         </Button>
       </div>
@@ -214,6 +214,7 @@ function Colours({ p }: { p: Painting }) {
           );
         })}
       </div>
+      {!isSold(p) && sharesStock(shop.paintings, p) && <p className="text-muted-foreground mt-2.5 text-[13px] leading-relaxed">Sruthi paints yours in this colour after you order.</p>}
     </div>
   );
 }
@@ -236,7 +237,7 @@ function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d
         <Description className="text-foreground/85 text-[.97rem] leading-relaxed">{p.description}</Description>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className={cn("font-display text-2xl", sold ? "text-muted-foreground text-lg italic" : "text-primary")}>{sold ? "Sold — in a private collection" : price(p.price)}{!sold && display !== "CAD" && <span className="text-muted-foreground ml-2 font-sans text-sm">approx. · {money(p.price)} CAD</span>}</p>
-          {!sold && <Badge variant="success">{stockLabel(p)}</Badge>}
+          {!sold && <Badge variant="success">{stockLabel(p)}{sharesStock(shop.paintings, p) && " in any colour"}</Badge>}
         </div>
         <Colours p={p} />
         <Actions p={p} />

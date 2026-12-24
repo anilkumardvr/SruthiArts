@@ -161,6 +161,9 @@ async function writeRepoJson(env, file, data, sha, message) {
 
 // Same rule as scripts/build-data.mjs: quantity defaults to 1; status "sold" means 0 left.
 const stockOf = (item) => (item.status === "sold" ? 0 : Number.isFinite(Number(item.quantity)) ? Math.max(0, Math.floor(Number(item.quantity))) : 1);
+// Colours painted to order share one count: "stockWith" names the item that keeps it, and that item's quantity is how
+// many are left across all of them.
+const stockIdOf = (id, item) => (item && typeof item.stockWith === "string" && item.stockWith ? item.stockWith : id);
 const itemFile = (id) => {
   if (!/^[a-z0-9-]{1,80}$/.test(id || "")) throw new HttpError(400, "Unknown item.", "bad_item");
   return `content/items/${id}.json`;
@@ -184,17 +187,19 @@ async function restock(env, id, qty, number) {
 // strict: refuse to go below 0 (sales). Without it the stock stops at 0 (an auction win marks the piece sold).
 async function changeStock(env, id, delta, message, strict = false) {
   for (let attempt = 0; attempt < 6; attempt++) {
-    const { sha, data } = await loadItem(env, id);
+    let { sha, data } = await loadItem(env, id);
+    const title = data.title, stockId = stockIdOf(id, data);
+    if (stockId !== id) ({ sha, data } = await loadItem(env, stockId)); // shared count: change it where it's kept
     const have = stockOf(data);
-    if (strict && have + delta < 0) return { ok: false, short: true, left: have, title: data.title, error: "Not enough left" };
+    if (strict && have + delta < 0) return { ok: false, short: true, left: have, title, error: "Not enough left" };
     const left = Math.max(0, have + delta);
     const next = { ...data, quantity: left, status: left > 0 ? "available" : "sold" };
     let res;
     // No answer, or a server error: GitHub may or may not have saved it. Don't try again (that could count twice).
-    try { res = await writeRepoJson(env, itemFile(id), next, sha, message(data.title, left)); }
-    catch (e) { return { ok: false, unsure: true, title: data.title, error: `GitHub didn't answer (${e.message})` }; }
-    if (res.ok) return { ok: true, left, title: data.title };
-    if (res.status !== 409 && res.status !== 422) return { ok: false, unsure: res.status >= 500, title: data.title, error: `GitHub write failed (${res.status})` };
+    try { res = await writeRepoJson(env, itemFile(stockId), next, sha, message(title, left)); }
+    catch (e) { return { ok: false, unsure: true, title, error: `GitHub didn't answer (${e.message})` }; }
+    if (res.ok) return { ok: true, left, title };
+    if (res.status !== 409 && res.status !== 422) return { ok: false, unsure: res.status >= 500, title, error: `GitHub write failed (${res.status})` };
     await new Promise((r) => setTimeout(r, 200 * (attempt + 1) + Math.random() * 200));
   }
   return { ok: false, error: "Could not update stock after several tries" };
@@ -269,7 +274,8 @@ async function readStock(env) {
   const items = {};
   for (const [id, item] of Object.entries(all)) {
     // Same rule as scripts/build-data.mjs: quantity defaults to 1; status "sold" means 0 left.
-    const quantity = stockOf(item);
+    const holder = all[stockIdOf(id, item)];
+    const quantity = holder ? stockOf(holder) : 0;
     items[id] = { quantity, status: quantity > 0 ? "available" : "sold", price: Number(item.price) };
   }
   return { items };
@@ -628,12 +634,17 @@ async function prepareCart(env, body) {
   const lines = [];
   const fees = [];
   const choices = readChoices(body);
+  const pooled = new Map(); // shared counts: how many this cart takes from each
   for (const [id, qty] of wanted) {
     const { data: item } = await loadItem(env, id);
     if (item.auction) throw new HttpError(409, `“${item.title}” is being auctioned, so it can't be bought from the cart. Place a bid instead.`, "auction");
-    const left = stockOf(item);
+    const stockId = stockIdOf(id, item);
+    const left = stockOf(stockId === id ? item : (await loadItem(env, stockId)).data);
+    const others = pooled.get(stockId) || 0;
+    pooled.set(stockId, others + qty);
     if (left < 1) throw new HttpError(409, `Sorry, “${item.title}” has just sold out. Please remove it from your cart.`, "sold_out");
     if (qty > left) throw new HttpError(409, `Only ${left} of “${item.title}” left. Please lower the quantity.`, "not_enough");
+    if (others + qty > left) throw new HttpError(409, `Only ${left} left across all colours of “${item.group || item.title}”. Please lower the quantity.`, "not_enough");
     const price = Number(item.price);
     if (!(price > 0)) throw new HttpError(400, `“${item.title}” has no price yet.`, "no_price");
     // One line per set of choices (e.g. Roman / Gold and Standard / Black of the same clock), the choices in its title.

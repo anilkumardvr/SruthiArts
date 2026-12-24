@@ -43,6 +43,12 @@ if (data) {
     if ((p.images || []).length > 10) warnings.push(`${where}: has ${p.images.length} photos; 10 or fewer keeps the page fast`);
     if (!Number.isInteger(p.quantity) || p.quantity < 0) errors.push(`${where}: quantity must be a whole number, 0 or more`);
     if (p.paypalLink && !/^https:\/\//.test(p.paypalLink)) errors.push(`${where}: paypalLink must start with https://`);
+    if (p.stockWith !== undefined) {
+      const holder = data.paintings.find((x) => x.id === p.stockWith);
+      if (!holder || holder === p) errors.push(`${where}: stockWith must be the id of another item`);
+      else if (holder.stockWith) errors.push(`${where}: stockWith points to ${holder.id}, which doesn't keep its own count`);
+      else if (p.auction || holder.auction) errors.push(`${where}: a piece that shares its stock can't be auctioned`);
+    }
     if (p.parcel !== undefined) {
       const pc = p.parcel;
       if (typeof pc !== "object" || pc === null) errors.push(`${where}: parcel must be an object like { "weight": 1200, "l": 35, "w": 35, "h": 5 } (grams, cm)`);

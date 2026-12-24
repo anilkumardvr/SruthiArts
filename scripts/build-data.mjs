@@ -41,6 +41,14 @@ const items = readdirSync(join(ROOT, "content/items"))
   })
   .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || a.title.localeCompare(b.title));
 
+// Colours painted to order share one count: "stockWith" names the item that keeps it.
+for (const item of items) {
+  if (!item.stockWith) { delete item.stockWith; continue; }
+  const holder = items.find((x) => x.id === item.stockWith);
+  item.quantity = holder ? holder.quantity : 0;
+  item.status = item.quantity > 0 ? "available" : "sold";
+}
+
 function paypalUser(v) {
   return String(v || "").trim().replace(/^https?:\/\/(www\.)?paypal\.me\//i, "").replace(/^paypal\.me\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "");
 }
