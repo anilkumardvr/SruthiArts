@@ -43,7 +43,7 @@ function useTotals() {
 }
 
 function Totals({ withFee }: { withFee: boolean }) {
-  const { shop, money, subtotal, buyer, currency, approx } = useStore();
+  const { shop, money, subtotal, buyer, currency, approx, shipOption } = useStore();
   const t = useTotals();
   const fee = withFee ? t.fee : 0;
   const taxOn = Boolean(shop.artist.tax && shop.artist.tax.enabled);
@@ -55,6 +55,9 @@ function Totals({ withFee }: { withFee: boolean }) {
         <dt className="text-muted-foreground">{buyer.method === "pickup" && withFee ? "Pickup" : "Delivery"}</dt>
         <dd className="tabular-nums">{withFee ? (t.pending ? "Calculating…" : fee > 0 ? money(fee) : "Free") : "Next step"}</dd>
       </div>
+      {withFee && !t.pending && buyer.method === "ship" && buyer.country === "US" && Boolean(shipOption?.duty) && (
+        <p className="text-muted-foreground text-xs leading-relaxed">Delivery includes {money(shipOption!.duty!)} of US import duty on Canadian-made goods.</p>
+      )}
       {taxOn && (
         <div className={row}>
           <dt className="text-muted-foreground">{withFee && t.tax.label ? t.tax.label : "GST/HST"}</dt>

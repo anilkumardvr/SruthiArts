@@ -20,7 +20,7 @@ export type CartLine = CartItem & { p: Painting };
 export type CartStep = "cart" | "details" | "pay" | "done";
 // Live delivery prices (Chit Chats) for the cart and address, fetched when the buyer reaches Payment.
 // "none": no live prices (not set up, a piece has no weight yet, or Chit Chats didn't answer) → the manual fees.
-export type ShipOption = { id: string; label: string; days: string; tracked?: string; price: number };
+export type ShipOption = { id: string; label: string; days: string; tracked?: string; price: number; duty?: number };
 export type ShipQuote = { key: string; status: "idle" | "loading" | "ready" | "none"; id?: string; options: ShipOption[]; chosen?: string };
 
 function loadCart(): CartItem[] {
