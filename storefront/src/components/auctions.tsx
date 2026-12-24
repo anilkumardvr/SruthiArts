@@ -9,8 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { FadeImage } from "@/components/fade-image";
+import { FramedView } from "@/components/framed";
 import {
-  type AuctionState, type Bidder, type Painting, ApiError, api, getJson, isAuction, loadBidder, postAuth, postJson, reduceMotion, saveBidder, spec, validCheckoutApi,
+  type AuctionState, type Bidder, type Painting, ApiError, api, getJson, isAuction, isFramed, loadBidder, postAuth, postJson, reduceMotion, saveBidder, spec, validCheckoutApi,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -263,6 +264,7 @@ function BidDialog({ p, st, now, open, onOpenChange, onState }: { p?: Painting; 
       <div className="space-y-3">
         <div className="frame rounded-sm"><FadeImage src={p.image} alt={p.alt || p.title} /></div>
         <p className="text-muted-foreground text-xs">{spec(p)}</p>
+        {isFramed(p) && <><div className="overflow-hidden rounded-xl border"><FramedView p={p} className="h-[380px]" /></div><p className="text-xs leading-relaxed">You’re bidding on the painting only. The frame is for display and is not for sale.</p></>}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <div>

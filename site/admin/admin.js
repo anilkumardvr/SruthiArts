@@ -598,6 +598,69 @@
     });
   }
 
+  // ---------- Framed picture ----------
+  // Drag the four dots onto the painting's corners; everything outside them is cut away and the painting is squared up,
+  // so the shop can show it inside a frame. Resolves with the picture, or null if cancelled.
+  async function cornerPicker(ph) {
+    const bmp = await createImageBitmap(ph.blob || (await (await fetch(imgUrl(ph.path))).blob()), { imageOrientation: "from-image" });
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), W = Math.round(bmp.width * scale), H = Math.round(bmp.height * scale);
+    const src = document.createElement("canvas"); src.width = W; src.height = H;
+    const sx = src.getContext("2d", { willReadFrequently: true }); sx.drawImage(bmp, 0, 0, W, H);
+    const pts = [[.12, .12], [.88, .12], [.88, .88], [.12, .88]]; // share of the photo: top left, top right, bottom right, bottom left
+    return new Promise((resolve) => {
+      let result = null;
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 100 100"); svg.setAttribute("preserveAspectRatio", "none");
+      const poly = document.createElementNS(NS, "polygon"); svg.append(poly);
+      const dots = pts.map((_, i) => el("button", { type: "button", class: "corner-dot", "aria-label": ["Top left", "Top right", "Bottom right", "Bottom left"][i] + " corner" }));
+      const stage = el("div", { class: "corner-stage", style: `aspect-ratio:${W}/${H}` }, src, svg, dots);
+      const place = () => { dots.forEach((b, i) => { b.style.left = `${pts[i][0] * 100}%`; b.style.top = `${pts[i][1] * 100}%`; }); poly.setAttribute("points", pts.map((p) => `${p[0] * 100},${p[1] * 100}`).join(" ")); };
+      dots.forEach((b, i) => {
+        const move = (x, y) => { pts[i] = [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))]; place(); };
+        b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); });
+        b.addEventListener("pointermove", (e) => { if (!b.hasPointerCapture(e.pointerId)) return; const r = stage.getBoundingClientRect(); move((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); });
+        b.addEventListener("keydown", (e) => { const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (k) { e.preventDefault(); move(pts[i][0] + k[0] * .003, pts[i][1] + k[1] * .003); } });
+      });
+      // Keep a finger on a dot from also dragging the sheet closed.
+      ["touchstart", "touchmove"].forEach((t) => stage.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));
+      const done = el("button", { class: "txt", onclick: async () => {
+        const q = pts.map(([x, y]) => [x * (W - 1), y * (H - 1)]);
+        const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+        if (q.some((_, i) => cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) < 400)) return toast("Put each dot on its own corner of the painting.", "err");
+        done.disabled = true;
+        const out = squareUp(sx.getImageData(0, 0, W, H), q);
+        let blob = await new Promise((r) => out.toBlob(r, "image/webp", .86));
+        if (!blob || blob.type !== "image/webp") blob = await new Promise((r) => out.toBlob(r, "image/jpeg", .88));
+        result = { blob, url: URL.createObjectURL(blob), ext: blob.type === "image/webp" ? "webp" : "jpg" };
+        sh.close();
+      } }, "Done");
+      const sh = sheet(el("div", {}, head("Mark the corners", el("button", { class: "txt plain", onclick: () => sh.close() }, "Cancel"), done),
+        el("div", { class: "crop-body" }, el("p", { class: "muted", text: "Drag each dot onto a corner of the painting. Everything outside is cut away and the painting is straightened to fit the frame." }), stage)),
+        { onClose: () => resolve(result) });
+      place();
+    });
+  }
+  // The four-cornered area q of a picture, stretched into a straight rectangle.
+  function squareUp(img, q) {
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const w = Math.max(2, Math.round((dist(q[0], q[1]) + dist(q[3], q[2])) / 2)), h = Math.max(2, Math.round((dist(q[0], q[3]) + dist(q[1], q[2])) / 2));
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+    const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3, det = dx1 * dy2 - dx2 * dy1;
+    const g = (sx * dy2 - dx2 * sy) / det, k = (dx1 * sy - sx * dy1) / det;
+    const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, c = y1 - y0 + g * y1, e = y3 - y0 + k * y3;
+    const out = document.createElement("canvas"); out.width = w; out.height = h;
+    const ctx = out.getContext("2d"), o = ctx.createImageData(w, h), S0 = img.data, W = img.width, H = img.height;
+    for (let y = 0, t = 0; y < h; y++) for (let x = 0; x < w; x++, t += 4) {
+      const u = x / (w - 1), v = y / (h - 1), z = g * u + k * v + 1;
+      const px = Math.min(W - 1.001, Math.max(0, (a * u + b * v + x0) / z)), py = Math.min(H - 1.001, Math.max(0, (c * u + e * v + y0) / z));
+      const ix = px | 0, iy = py | 0, fx = px - ix, fy = py - iy, i = (iy * W + ix) * 4;
+      for (let n = 0; n < 3; n++) o.data[t + n] = (S0[i + n] * (1 - fx) + S0[i + 4 + n] * fx) * (1 - fy) + (S0[i + W * 4 + n] * (1 - fx) + S0[i + W * 4 + 4 + n] * fx) * fy;
+      o.data[t + 3] = 255;
+    }
+    ctx.putImageData(o, 0, 0);
+    return out;
+  }
+
   // ---------- Composer (new post / edit post) ----------
   function openComposer(existing) {
     const editing = Boolean(existing);
@@ -715,6 +778,23 @@
         el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
           el("input", { type: "text", placeholder: "Leave empty for the usual code (e.g. 9701.91.0000 for paintings)", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
         el("small", { text: "Pack the piece as you'd ship it, then weigh and measure the box. Buyers see today's Chit Chats price for these numbers, with the box taken as 2 inches deep; without them, the delivery costs above are used." }));
+      // "See it framed": off unless switched on. The buyer sees the painting in a frame first, with a note that the
+      // frame isn't for sale.
+      const fr = (d._frame = d._frame || { on: d.framed === true, path: d.frameImage || "", url: d.frameImage ? imgUrl(d.frameImage) : "", blob: null, ext: "" });
+      const frBox = el("div", { class: "frame-box" });
+      const markCorners = async () => {
+        try { const r = await cornerPicker(photos[sel]); if (r) Object.assign(fr, r, { path: "" }); }
+        catch { toast("Couldn't open this photo. Try again, or add the photo again.", "err"); }
+        drawFrameBox();
+      };
+      const drawFrameBox = () => {
+        frBox.hidden = !fr.on;
+        frBox.replaceChildren(...[fr.url ? el("div", { class: "frame-sample" }, el("img", { src: fr.url, alt: "The painting as it appears in the frame" })) : null,
+          el("div", {}, el("button", { type: "button", class: "btn light", onclick: markCorners }, fr.url ? "Mark the corners again" : "Mark the painting's corners"),
+            el("small", { class: "muted", text: "Uses the photo selected above. The shop says the frame is for display only and not for sale." }))].filter(Boolean));
+      };
+      const frToggle = el("label", { class: "switch" }, el("input", { type: "checkbox", id: "framed-on", checked: fr.on, onchange: (e) => { fr.on = e.target.checked; drawFrameBox(); if (fr.on && !fr.url && photos.length) markCorners(); } }), el("span", { text: "Show in a frame (display only, frame not for sale)" }));
+      drawFrameBox();
       // Colour options: posts sharing a design name show as one post in the shop, with a swatch for each colour.
       const groups = [...new Set(S.items.map((x) => String(x.group || "").trim()).filter(Boolean))];
       const swatchIn = el("input", { type: "color", id: "var-swatch", value: /^#[0-9a-f]{6}$/i.test(String(d.swatch || "")) ? d.swatch : "#e8d9b0", oninput: (e) => { d.swatch = e.target.value; } });
@@ -739,6 +819,7 @@
             el("textarea", { id: "options", rows: 3, placeholder: "Numbers: Roman, Standard\nNumber colour: Gold, Black", value: d._options ?? (Array.isArray(d.options) ? d.options.map((o) => `${o.name}: ${(o.choices || []).join(", ")}`).join("\n") : ""), oninput: (e) => { d._options = e.target.value; } }),
             el("small", { text: "For pieces made to order. One per line: the choice's name, a colon, then the options separated by commas. Buyers pick one of each; it doesn't change the price." })),
           el("label", { class: "switch" }, el("input", { type: "checkbox", id: "bestseller", checked: d.bestseller === true, onchange: (e) => { d.bestseller = e.target.checked; } }), el("span", { text: "Bestseller: show first in the shop with a ★ Bestseller tag" })),
+          frToggle, frBox,
           auToggle, auFields,
           (priceRow.append(
             el("label", { class: "field" }, el("span", { text: `Price (${S.settings.currency || "CAD"})` }), bind("price", { type: "number", inputmode: "decimal", min: 0, step: "1", placeholder: "249" })),
@@ -783,6 +864,8 @@
       if (!title) return toast("Add a title first.", "err");
       if (!(price > 0)) return toast("Add a price.", "err");
       if (!photos.length) return toast("Add at least one photo.", "err");
+      const fr = d._frame || { on: false };
+      if (fr.on && !fr.url) return toast("Mark the painting's corners for the frame, or switch the frame off.", "err");
       // Optional size and medium: kept only when filled in (numbers above 0, in cm; the boxes convert from inches).
       const size = (v) => { const n = Math.round(Number(v) * 100) / 100; return String(v ?? "").trim() !== "" && n > 0 ? n : undefined; };
       const width = size(d.width), height = size(d.height), medium = String(d.medium || "").trim() || undefined;
@@ -829,6 +912,11 @@
           ph.path = `images/paintings/${file}`; ph.blob = null; // uploaded: a retry won't upload it again
           setP(8 + Math.round((60 * ++done) / fresh.length));
         }
+        if (fr.on && fr.blob) {
+          const file = `${id}-framed-${Date.now().toString(36)}.${fr.ext}`;
+          await putFile(`site/images/paintings/${file}`, await blobToB64(fr.blob), `Admin: framed picture for ${id}`);
+          fr.path = `images/paintings/${file}`; fr.blob = null;
+        }
         const images = photos.map((ph) => ph.path);
         setP(70);
         let qty = Math.max(0, Math.round(Number(d.quantity ?? 1)));
@@ -844,6 +932,7 @@
         if (Object.keys(ship).length) item.shipping = ship; else delete item.shipping;
         if (Object.keys(pv).length) item.parcel = pv; else delete item.parcel;
         if (hsCode) item.hsCode = hsCode; else delete item.hsCode;
+        if (fr.on) { item.framed = true; item.frameImage = fr.path; } else { delete item.framed; delete item.frameImage; }
         if (d.bestseller === true) item.bestseller = true; else delete item.bestseller;
         if (d._options !== undefined) {
           const opts = String(d._options).split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {

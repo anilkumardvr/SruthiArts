@@ -8,9 +8,10 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { Separator } from "@/components/ui/separator";
 import { FadeImage } from "@/components/fade-image";
+import { FramedView } from "@/components/framed";
 import { InstagramIcon, PayPalIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
-import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, mailto, paypalUrl, photosOf, sharesStock, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
+import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isFramed, isSold, mailto, paypalUrl, photosOf, sharesStock, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { useStore } from "@/store";
@@ -19,7 +20,9 @@ import { flyInto, magnifyBack, magnifyFrom } from "@/lib/launch";
 // Swipe through this piece's photos first, then on to the next piece (like Instagram).
 function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
   const photos = photosOf(p);
-  const multi = photos.length > 1;
+  const framed = isFramed(p); // the framed picture comes first, then the real photos
+  const count = photos.length + (framed ? 1 : 0);
+  const multi = count > 1;
   const [api, setApi] = React.useState<CarouselApi>();
   const [index, setIndex] = React.useState(0);
   const touch = React.useRef<{ x: number; y: number; at: number } | null>(null);
@@ -27,7 +30,7 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
   const first = React.useRef<HTMLImageElement>(null);
   const [flown, setFlown] = React.useState(false);
   const isPhone = useIsPhone(); // on laptops the whole post magnifies out of the card instead (see Viewer)
-  React.useLayoutEffect(() => { if (isPhone && first.current && photos[0]) setFlown(flyInto(first.current, photos[0])); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useLayoutEffect(() => { if (isPhone && !framed && first.current && photos[0]) setFlown(flyInto(first.current, photos[0])); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     if (!api) return;
@@ -48,17 +51,18 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
         const t = e.changedTouches[0], mx = t.clientX - s.x, my = t.clientY - s.y;
         if (Math.abs(mx) < 50 || Math.abs(mx) < Math.abs(my) * 1.5) return;
         const d = mx < 0 ? 1 : -1;
-        if (!multi || (d > 0 && s.at === photos.length - 1) || (d < 0 && s.at === 0)) onStep(d);
+        if (!multi || (d > 0 && s.at === count - 1) || (d < 0 && s.at === 0)) onStep(d);
       }}
     >
       <Carousel setApi={setApi} opts={{ loop: false }} aria-label={`${p.title} photos`}>
         <CarouselContent className="ml-0">
+          {framed && <CarouselItem key="framed" className="pl-0"><FramedView p={p} className="h-[min(56dvh,560px)] md:h-[min(78dvh,680px)]" /></CarouselItem>}
           {photos.map((src, k) => (
             <CarouselItem key={src} className="grid place-items-center pl-0">
               <FadeImage
                 ref={k === 0 ? first : undefined}
                 src={src}
-                alt={multi ? `${p.alt || p.title} (photo ${k + 1} of ${photos.length})` : p.alt || p.title}
+                alt={photos.length > 1 ? `${p.alt || p.title} (photo ${k + 1} of ${photos.length})` : p.alt || p.title}
                 className="h-[min(56dvh,560px)] w-full object-contain md:h-[min(78dvh,680px)]"
                 draggable={false}
               />
@@ -74,14 +78,14 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
       </Carousel>
       {multi && (
         <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
-          {photos.map((_, k) => (
+          {Array.from({ length: count }, (_, k) => (
             <button
               key={k}
               type="button"
-              aria-label={`Photo ${k + 1} of ${photos.length}`}
+              aria-label={framed && k === 0 ? "In a frame" : `Photo ${k + 1 - (framed ? 1 : 0)} of ${photos.length}`}
               aria-current={k === index ? "true" : undefined}
               onClick={() => api?.scrollTo(k)}
-              className={cn("h-2 rounded-full bg-card/80 shadow-sm transition-all", k === index ? "bg-primary w-5" : "w-2")}
+              className={cn("h-2 rounded-full bg-card/80 shadow-sm transition-all", k === index ? "bg-primary w-5" : cn("w-2", framed && "bg-foreground/25"))}
             />
           ))}
         </div>
@@ -239,6 +243,7 @@ function ViewerBody({ p, onStep, Title, Description }: { p: Painting; onStep: (d
           <p className={cn("font-display text-2xl", sold ? "text-muted-foreground text-lg italic" : "text-primary")}>{sold ? "Sold — in a private collection" : price(p.price)}{!sold && display !== "CAD" && <span className="text-muted-foreground ml-2 font-sans text-sm">approx. · {money(p.price)} CAD</span>}</p>
           {!sold && <Badge variant="success">{stockLabel(p)}{sharesStock(shop.paintings, p) && " in any colour"}</Badge>}
         </div>
+        {isFramed(p) && <p className="bg-secondary/60 -mt-1 rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed">You’re buying the painting only. The frame in the picture is for display and is not for sale.</p>}
         <Colours p={p} />
         <Actions p={p} />
         <Separator className="mt-auto" />

@@ -16,7 +16,7 @@ import { Stepper } from "@/components/stepper";
 import { petals } from "@/components/effects";
 import {
   type Buyer, type OrderResult, ApiError, COUNTRIES, DIAL, addressLines, api, countryName, deliveryPayload, fullPhone, regionsFor,
-  etransferAnswer, etransferFor, feeFor, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
+  etransferAnswer, etransferFor, feeFor, isFramed, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -113,6 +113,7 @@ function CartView() {
                       <span className="shrink-0 font-medium tabular-nums">{money(c.p.price * c.qty)}</span>
                     </div>
                     <p className="text-muted-foreground mt-0.5 text-[13px]">{money(c.p.price)} each · {left} available</p>
+                    {isFramed(c.p) && <p className="text-muted-foreground text-[13px]">Painting only, frame not included</p>}
                     <div className="mt-2.5 flex items-center justify-between">
                       <Stepper value={c.qty} min={1} max={max} onChange={(v) => setQty(lineKey(c), v)} label={c.p.title} />
                       <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => removeLine(lineKey(c))}><Trash2 /> Remove</Button>
