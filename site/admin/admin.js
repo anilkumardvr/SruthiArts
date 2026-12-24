@@ -71,6 +71,8 @@
   const nowLocal = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
   const relImg = (p) => String(p || "").trim().replace(/^\/+/, "").replace(/^site\//, "");
   const imgUrl = (p) => (p ? (p.startsWith("blob:") ? p : `https://raw.githubusercontent.com/${REPO}/${BRANCH}/site/${relImg(p)}`) : "");
+  // A post without a price isn't finished: the shop leaves it out until one is added.
+  const needsPrice = (it) => !(Number(it.price) > 0);
   // Colours painted to order share one count: "stockWith" is the id of the post that keeps it.
   const holderOf = (it) => (it.stockWith && S.items.find((x) => x.id === it.stockWith)) || it;
   const sharersOf = (it) => S.items.filter((x) => holderOf(x) === holderOf(it));
@@ -327,8 +329,8 @@
 
   function render(keepScroll) {
     const y = window.scrollY;
-    const avail = S.items.filter((i) => stockOf(i) > 0).length;
-    const sold = S.items.length - avail;
+    const avail = S.items.filter((i) => stockOf(i) > 0 && !needsPrice(i)).length;
+    const sold = S.items.filter((i) => stockOf(i) === 0).length;
     const avatarSrc = (S.pages && S.pages.about && S.pages.about.photo) || (S.items[0] && S.items[0].image);
     const tabIndex = TABS.findIndex((t) => t.id === S.tab);
     app.replaceChildren(
@@ -389,9 +391,11 @@
 
   // ---------- Posts ----------
   function postsView() {
-    const list = S.items.filter((i) => S.filter === "all" || (S.filter === "sold" ? stockOf(i) === 0 : i.category === S.filter));
+    const waiting = S.items.filter(needsPrice).length;
+    if (S.filter === "to-price" && !waiting) S.filter = "all";
+    const list = S.items.filter((i) => S.filter === "all" || (S.filter === "to-price" && needsPrice(i)) || (S.filter === "sold" ? stockOf(i) === 0 : i.category === S.filter));
     const chips = el("div", { class: "chips" },
-      [{ id: "all", label: "All" }, ...cats(), { id: "sold", label: "Sold" }].map((c) =>
+      [{ id: "all", label: "All" }, ...(waiting ? [{ id: "to-price", label: `To price (${waiting})` }] : []), ...cats(), { id: "sold", label: "Sold" }].map((c) =>
         el("button", { class: "chip", "aria-pressed": String(S.filter === c.id), onclick: () => { S.filter = c.id; renderView(); } }, c.label)));
     if (!S.items.length) return el("div", {}, emptyState("Share your first piece", "Tap + to post a photo. It appears in the shop about a minute later.", "New post", () => openComposer()));
     if (!list.length) return el("div", {}, chips, el("p", { class: "empty", text: "Nothing here yet." }));
@@ -404,7 +408,7 @@
       im,
       photosOfItem(it).length > 1 ? el("span", { class: "multi", html: ICON.multi }) : null,
       left === 0 ? el("span", { class: "badge sold", text: "Sold" }) : isAuctionItem(it) ? el("span", { class: "badge", text: "Auction" }) : left > 1 ? el("span", { class: "badge", text: `×${left}` }) : null,
-      el("span", { class: "price-tag", text: money(it.price) }));
+      el("span", { class: "price-tag", text: needsPrice(it) ? "Add price" : money(it.price) }));
   }
   function emptyState(title, text, action, fn) {
     return el("div", { class: "empty" }, el("div", { class: "ring" }, icon("photo")), el("h2", { text: title }), el("p", { text: text }), action ? el("button", { class: "btn", onclick: fn }, action) : null);
@@ -463,7 +467,8 @@
       head(it.title, el("button", { class: "txt plain", onclick: () => s.close() }, "Close"), el("button", { class: "txt", onclick: () => { s.close(); setTimeout(() => openComposer(it), 230); } }, "Edit")),
       postMedia(it),
       el("div", { class: "post-meta" },
-        el("h3", { text: `${it.title} · ${money(it.price)}` }),
+        el("h3", { text: needsPrice(it) ? it.title : `${it.title} · ${money(it.price)}` }),
+        needsPrice(it) ? el("p", { class: "meta", text: "Not in the shop yet. Tap Edit, add the price, size and packed weight, then save to publish it." }) : null,
         it.description ? el("p", { class: "cap", text: it.description }) : null,
         el("p", { class: "meta", text: [catLabel(it.category), specOf(it)].filter(Boolean).join(" · ") })),
       el("div", { class: "stock-card" },
@@ -699,7 +704,7 @@
       const pc = (d._parcel = d._parcel || { weight: (d.parcel && d.parcel.weight) || "", l: (d.parcel && d.parcel.l) || "", w: (d.parcel && d.parcel.w) || "", h: (d.parcel && d.parcel.h) || "", hs: d.hsCode || "" });
       const pIn = (k, ph, extra = {}) => el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: ph, value: pc[k], id: `parcel-${k}`, oninput: (e) => { pc[k] = e.target.value; }, ...extra });
       const parcelFields = el("div", { class: "field" },
-        el("span", { text: `Packed for shipping${editing ? "" : " (required)"}` }),
+        el("span", { text: `Packed for shipping${editing && !needsPrice(existing) ? "" : " (required)"}` }),
         el("div", { class: "fees fees4" },
           el("label", { class: "field" }, el("span", { text: "Weight (g)" }), pIn("weight", "e.g. 1200")),
           el("label", { class: "field" }, el("span", { text: "Length (cm)" }), pIn("l", "35")),
@@ -794,7 +799,7 @@
       const pv = {};
       const pcr = d._parcel || {};
       const pFilled = ["weight", "l", "w", "h"].filter((k) => String(pcr[k] ?? "").trim() !== "");
-      if (!editing && pFilled.length < 4) {
+      if ((!editing || needsPrice(existing)) && pFilled.length < 4) {
         const miss = ["weight", "l", "w", "h"].find((k) => !pFilled.includes(k));
         const box = document.getElementById(`parcel-${miss}`);
         if (box) { box.scrollIntoView({ block: "center" }); box.focus(); }
@@ -859,7 +864,7 @@
         saved._blob = saved._urls[0];
         S.items = editing ? S.items.map((x) => (x === existing ? saved : x)) : [saved, ...S.items];
         body.replaceChildren(el("div", { class: "done-burst" }, el("span", { html: ICON.heart }), el("h3", { text: editing ? "Saved!" : "Shared!" }), el("p", { text: "It will appear in the shop in about a minute." })));
-        setTimeout(() => { s.close(); S.tab = "posts"; S.filter = "all"; render(); setTimeout(() => { saved._new = false; }, 1000); }, 1500);
+        setTimeout(() => { s.close(); S.tab = "posts"; if (S.filter !== "to-price") S.filter = "all"; render(); setTimeout(() => { saved._new = false; }, 1000); }, 1500);
       } catch (e) { shareBtn.disabled = false; toast(e.message, "err"); setP(0); }
     }
     if (editing) showForm(); else { showPicker(); setTimeout(() => fileInput.click(), 350); }
