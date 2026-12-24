@@ -13,7 +13,7 @@ const read = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
 // so a leading "/" would point outside it. Make every path relative to the site root.
 const relPath = (p) => (typeof p === "string" ? p.trim().replace(/^\/+/, "").replace(/^site\//, "") : p);
 
-const items = readdirSync(join(ROOT, "content/items"))
+const listed = readdirSync(join(ROOT, "content/items"))
   .filter((f) => f.endsWith(".json"))
   .map((f) => {
     const item = { id: f.replace(/\.json$/, ""), ...read(`content/items/${f}`) };
@@ -40,6 +40,10 @@ const items = readdirSync(join(ROOT, "content/items"))
     return item;
   })
   .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || a.title.localeCompare(b.title));
+
+// A post without a price isn't finished: it waits in the Studio ("To price") and stays out of the shop.
+const items = listed.filter((x) => Number(x.price) > 0);
+if (items.length < listed.length) console.log(`${listed.length - items.length} post(s) without a price are kept out of the shop.`);
 
 // Colours painted to order share one count: "stockWith" names the item that keeps it.
 for (const item of items) {
