@@ -1,5 +1,5 @@
 {
-  "title": "Lady with the Parrot",
+  "title": "Goda Devi",
   "category": "originals",
   "image": "images/paintings/lady-with-the-parrot-1.webp",
   "images": [
@@ -10,5 +10,16 @@
   "medium": "Acrylic on wooden plaque",
   "quantity": 1,
   "status": "available",
-  "date": "2026-12-24T14:48:00"
+  "date": "2026-12-24T14:48:00",
+  "price": 30,
+  "shipping": {
+    "CA": 15,
+    "US": 20,
+    "IN": 30
+  },
+  "parcel": {
+    "weight": 125,
+    "l": 17.78,
+    "w": 12.7
+  }
 }
