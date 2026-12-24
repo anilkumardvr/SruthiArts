@@ -714,7 +714,7 @@
       const colourFields = el("div", { class: "field" },
         el("span", { text: "Colour options (optional)" }),
         el("div", { class: "row2" },
-          el("label", { class: "field" }, el("span", { text: "Design name" }), bind("group", { type: "text", list: "groups", id: "var-group", maxlength: 80, placeholder: "e.g. Kolam Friends Clock" }),
+          el("label", { class: "field" }, el("span", { text: "Design name" }), bind("group", { type: "text", list: "groups", id: "var-group", maxlength: 80, placeholder: "e.g. Timeless Traditions" }),
             el("datalist", { id: "groups" }, groups.map((g) => el("option", { value: g })))),
           el("label", { class: "field" }, el("span", { text: "This colour" }), bind("variant", { type: "text", id: "var-name", maxlength: 40, placeholder: "e.g. Mint" }))),
         el("label", { class: "field swatch-field" }, el("span", { text: "Swatch" }), swatchIn),
