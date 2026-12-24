@@ -81,8 +81,11 @@
   const catLabel = (id) => (cats().find((c) => c.id === id) || { label: id || "Uncategorized" }).label;
   // "Rose Lantern" → "rose-lantern"; unique among the ids already taken.
   const uniqueId = (label, taken) => { const base = slugify(label) || "category"; let id = base, n = 2; while (taken.includes(id)) id = `${base}-${n++}`; return id; };
-  // "Acrylic on canvas · 40 × 50 cm", "Vinyl · 7 cm", or "" — only what's filled in.
-  const specOf = (it) => { const w = Number(it.width) > 0 ? Number(it.width) : 0, h = Number(it.height) > 0 ? Number(it.height) : 0; return [String(it.medium || "").trim(), w && h ? `${w} × ${h} cm` : w || h ? `${w || h} cm` : ""].filter(Boolean).join(" · "); };
+  // Sizes are typed and shown in inches but saved in centimetres (what the shop and Chit Chats checkout read).
+  const inches = (cm) => { const v = Number(cm) / 2.54, q = Math.round(v * 4) / 4; return Math.abs(v - q) < 0.015 && q > 0 ? q : Math.round(v * 10) / 10; };
+  const inchBox = (obj, key, attrs) => el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", ...attrs, value: Number(obj[key]) > 0 ? inches(obj[key]) : "", oninput: (e) => { obj[key] = e.target.value.trim() === "" ? "" : Math.round(Number(e.target.value) * 254) / 100; } });
+  // "Acrylic on canvas · 16 × 20 in", "Vinyl · 3 in", or "" — only what's filled in.
+  const specOf = (it) => { const w = Number(it.width) > 0 ? Number(it.width) : 0, h = Number(it.height) > 0 ? Number(it.height) : 0; return [String(it.medium || "").trim(), w && h ? `${inches(w)} × ${inches(h)} in` : w || h ? `${inches(w || h)} in` : ""].filter(Boolean).join(" · "); };
   // Every photo of a post, cover first ("image" is the cover, "images" lists them all).
   const photosOfItem = (it) => [...new Set([it.image, ...(Array.isArray(it.images) ? it.images : [])].filter((x) => typeof x === "string" && x))];
   const MAX_PHOTOS = 10;
@@ -701,18 +704,17 @@
         el("small", { text: "Leave a box empty to use the shop's default (shown greyed out). Use 0 for free delivery. When a buyer orders several items, they pay the highest delivery cost among them." }));
       // Packed weight and box size: used to get live Chit Chats delivery prices at checkout. Without them, the
       // delivery costs above are charged.
-      const pc = (d._parcel = d._parcel || { weight: (d.parcel && d.parcel.weight) || "", l: (d.parcel && d.parcel.l) || "", w: (d.parcel && d.parcel.w) || "", h: (d.parcel && d.parcel.h) || "", hs: d.hsCode || "" });
+      const pc = (d._parcel = d._parcel || { weight: (d.parcel && d.parcel.weight) || "", l: (d.parcel && d.parcel.l) || "", w: (d.parcel && d.parcel.w) || "", hs: d.hsCode || "" });
       const pIn = (k, ph, extra = {}) => el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: ph, value: pc[k], id: `parcel-${k}`, oninput: (e) => { pc[k] = e.target.value; }, ...extra });
       const parcelFields = el("div", { class: "field" },
         el("span", { text: `Packed for shipping${editing && !needsPrice(existing) ? "" : " (required)"}` }),
-        el("div", { class: "fees fees4" },
+        el("div", { class: "fees" },
           el("label", { class: "field" }, el("span", { text: "Weight (g)" }), pIn("weight", "e.g. 1200")),
-          el("label", { class: "field" }, el("span", { text: "Length (cm)" }), pIn("l", "35")),
-          el("label", { class: "field" }, el("span", { text: "Width (cm)" }), pIn("w", "35")),
-          el("label", { class: "field" }, el("span", { text: "Depth (cm)" }), pIn("h", "5"))),
+          el("label", { class: "field" }, el("span", { text: "Length (in)" }), inchBox(pc, "l", { placeholder: "14", id: "parcel-l" })),
+          el("label", { class: "field" }, el("span", { text: "Width (in)" }), inchBox(pc, "w", { placeholder: "14", id: "parcel-w" }))),
         el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
           el("input", { type: "text", placeholder: "Leave empty for the usual code (e.g. 9701.91.0000 for paintings)", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
-        el("small", { text: "Pack the piece as you'd ship it, then weigh and measure the box. Buyers see today's Chit Chats price for exactly these numbers; without them, the delivery costs above are used." }));
+        el("small", { text: "Pack the piece as you'd ship it, then weigh and measure the box. Buyers see today's Chit Chats price for these numbers, with the box taken as 2 inches deep; without them, the delivery costs above are used." }));
       // Colour options: posts sharing a design name show as one post in the shop, with a swatch for each colour.
       const groups = [...new Set(S.items.map((x) => String(x.group || "").trim()).filter(Boolean))];
       const swatchIn = el("input", { type: "color", id: "var-swatch", value: /^#[0-9a-f]{6}$/i.test(String(d.swatch || "")) ? d.swatch : "#e8d9b0", oninput: (e) => { d.swatch = e.target.value; } });
@@ -746,9 +748,9 @@
           el("label", { class: "field" }, el("span", { text: "Medium (optional)" }), bind("medium", { type: "text", list: "mediums", placeholder: "e.g. Acrylic on canvas, Vinyl" }),
             el("datalist", { id: "mediums" }, MEDIUMS.map((m) => el("option", { value: m })))),
           el("div", { class: "row2" },
-            el("label", { class: "field" }, el("span", { text: "Width (cm, optional)" }), bind("width", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: "40" })),
-            el("label", { class: "field" }, el("span", { text: "Height (cm, optional)" }), bind("height", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: "50" }))),
-          el("small", { class: "muted", style: "margin-top:-8px", text: "Leave the size empty for stickers or keychains, or fill one side (e.g. 7 cm)." }),
+            el("label", { class: "field" }, el("span", { text: "Width (inches, optional)" }), inchBox(d, "width", { placeholder: "16" })),
+            el("label", { class: "field" }, el("span", { text: "Height (inches, optional)" }), inchBox(d, "height", { placeholder: "20" }))),
+          el("small", { class: "muted", style: "margin-top:-8px", text: "Leave the size empty for stickers or keychains, or fill one side (e.g. 3 inches)." }),
           el("label", { class: "field" }, el("span", { text: "Photo description" }), bind("alt", { type: "text", placeholder: "What the photo shows (read aloud to blind visitors)" }), el("small", { text: "Optional. If empty, the title is used." })),
           el("div", { class: "progress", hidden: true, id: "progress" }, el("i")),
           el("button", { class: "btn block", type: "button", onclick: () => share() }, editing ? "Save changes" : "Share to shop")));
@@ -781,8 +783,8 @@
       if (!title) return toast("Add a title first.", "err");
       if (!(price > 0)) return toast("Add a price.", "err");
       if (!photos.length) return toast("Add at least one photo.", "err");
-      // Optional size and medium: kept only when filled in (numbers above 0, rounded to 0.1 cm).
-      const size = (v) => { const n = Math.round(Number(v) * 10) / 10; return String(v ?? "").trim() !== "" && n > 0 ? n : undefined; };
+      // Optional size and medium: kept only when filled in (numbers above 0, in cm; the boxes convert from inches).
+      const size = (v) => { const n = Math.round(Number(v) * 100) / 100; return String(v ?? "").trim() !== "" && n > 0 ? n : undefined; };
       const width = size(d.width), height = size(d.height), medium = String(d.medium || "").trim() || undefined;
       if (String(d.width ?? "").trim() !== "" && width === undefined) return toast("Width must be a number above 0, or empty.", "err");
       if (String(d.height ?? "").trim() !== "" && height === undefined) return toast("Height must be a number above 0, or empty.", "err");
@@ -795,21 +797,21 @@
         if (!Number.isFinite(n) || n < 0) return toast(`${label} delivery cost must be 0 or more, or empty.`, "err");
         ship[k] = Math.round(n * 100) / 100;
       }
-      // Packed weight and size: all four, or none.
+      // Packed weight and size: all three, or none.
       const pv = {};
       const pcr = d._parcel || {};
-      const pFilled = ["weight", "l", "w", "h"].filter((k) => String(pcr[k] ?? "").trim() !== "");
-      if ((!editing || needsPrice(existing)) && pFilled.length < 4) {
-        const miss = ["weight", "l", "w", "h"].find((k) => !pFilled.includes(k));
+      const pFilled = ["weight", "l", "w"].filter((k) => String(pcr[k] ?? "").trim() !== "");
+      if ((!editing || needsPrice(existing)) && pFilled.length < 3) {
+        const miss = ["weight", "l", "w"].find((k) => !pFilled.includes(k));
         const box = document.getElementById(`parcel-${miss}`);
         if (box) { box.scrollIntoView({ block: "center" }); box.focus(); }
-        return toast("Add the packed weight, length, width and depth, so buyers get the right delivery price.", "err");
+        return toast("Add the packed weight, length and width, so buyers get the right delivery price.", "err");
       }
-      if (pFilled.length && pFilled.length < 4) return toast("For live delivery prices, fill in the weight and all three sizes (or leave all four empty).", "err");
+      if (pFilled.length && pFilled.length < 3) return toast("For live delivery prices, fill in the weight, length and width (or leave all three empty).", "err");
       for (const k of pFilled) {
         const n = Number(pcr[k]);
         if (!Number.isFinite(n) || n <= 0) return toast("Packed weight and sizes must be numbers above 0.", "err");
-        pv[k] = Math.round(n * 10) / 10;
+        pv[k] = Math.round(n * 100) / 100;
       }
       const hsCode = String(pcr.hs || "").trim().replace(/[^\d.]/g, "").slice(0, 14);
       const prog = document.getElementById("progress"); const bar = prog && prog.firstChild;

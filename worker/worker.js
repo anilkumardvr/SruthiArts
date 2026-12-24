@@ -439,7 +439,8 @@ const addressText = (d) => (d.method === "pickup" ? "Pickup" : [d.address.line1,
 
 // ---------- Live delivery prices (Chit Chats) ----------
 // Each piece can have its packed weight (g) and box size (cm) in the Studio ("parcel"). The cart ships as one box:
-// weights added, the footprint of the largest piece, and the pieces' depths stacked.
+// weights added, the footprint of the largest piece, and the pieces' depths stacked. The Studio doesn't ask for a
+// depth, so each piece counts as DEFAULT_DEPTH unless its file has one ("h").
 // Chit Chats returns rates when a shipment is created with postage_type "unknown"; we read them and delete the
 // draft straight away (nothing is bought). Prices charged are Chit Chats' fees before tax; the shop's own GST/HST
 // on delivery is added at checkout like before.
@@ -463,6 +464,7 @@ async function chit(env, method, path, body) {
 const HS_BY_CATEGORY = { originals: "9701910000", prints: "4911914040", "ludo-boards": "9504906000", "snakes-and-ladders": "9504906000", clocks: "9105218000", stickers: "4911914040", keychains: "7117907500" };
 const hs10 = (code) => { const d = String(code || "").replace(/\D/g, "").slice(0, 10); return d.length >= 6 ? d.padEnd(10, "0") : ""; };
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+const DEFAULT_DEPTH = 5; // cm, about 2 inches
 function parcelOf(entries, settings) {
   // entries: [{ item, qty }]. Null when any piece has no weight or size yet.
   // The Studio asks for the packed weight and size, so nothing is added unless settings.shipping.packingGrams is set.
@@ -471,8 +473,8 @@ function parcelOf(entries, settings) {
   let weight = packing, x = 0, y = 0, z = 0;
   for (const { item, qty } of entries) {
     const p = item.parcel || {};
-    const w = num(p.weight), l = num(p.l), wd = num(p.w), h = num(p.h);
-    if (!w || !l || !wd || !h) return null;
+    const w = num(p.weight), l = num(p.l), wd = num(p.w), h = num(p.h) || DEFAULT_DEPTH;
+    if (!w || !l || !wd) return null;
     weight += w * qty;
     const [a, b] = [Math.max(l, wd), Math.min(l, wd)];
     x = Math.max(x, a); y = Math.max(y, b); z += h * qty;

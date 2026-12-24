@@ -51,8 +51,8 @@ if (data) {
     }
     if (p.parcel !== undefined) {
       const pc = p.parcel;
-      if (typeof pc !== "object" || pc === null) errors.push(`${where}: parcel must be an object like { "weight": 1200, "l": 35, "w": 35, "h": 5 } (grams, cm)`);
-      else for (const k of ["weight", "l", "w", "h"]) if (!(Number.isFinite(Number(pc[k])) && Number(pc[k]) > 0)) errors.push(`${where}: parcel.${k} must be a number above 0`);
+      if (typeof pc !== "object" || pc === null) errors.push(`${where}: parcel must be an object like { "weight": 1200, "l": 35, "w": 35 } (grams, cm)`);
+      else for (const k of ["weight", "l", "w", ...(pc.h === undefined ? [] : ["h"])]) if (!(Number.isFinite(Number(pc[k])) && Number(pc[k]) > 0)) errors.push(`${where}: parcel.${k} must be a number above 0`);
     }
     if (p.options !== undefined && (!Array.isArray(p.options) || p.options.some((o) => !o || typeof o.name !== "string" || !o.name.trim() || !Array.isArray(o.choices) || !o.choices.length))) errors.push(`${where}: options should be a list of { name, choices }`);
     if (p.group !== undefined && (typeof p.group !== "string" || !p.group.trim())) errors.push(`${where}: group should be the design's name`);
