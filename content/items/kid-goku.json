@@ -10,5 +10,16 @@
   "medium": "Acrylic on stretched canvas",
   "quantity": 1,
   "status": "available",
-  "date": "2026-12-24T14:47:00"
+  "date": "2026-12-24T14:47:00",
+  "price": 30,
+  "shipping": {
+    "CA": 15,
+    "US": 20,
+    "IN": 30
+  },
+  "parcel": {
+    "weight": 116,
+    "l": 25.4,
+    "w": 20.32
+  }
 }
