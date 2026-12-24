@@ -703,7 +703,7 @@
     function renderMedia() {
       const cur = photos[sel];
       const many = photos.length > 1;
-      media.replaceChildren(
+      media.replaceChildren(...[
         el("div", { class: "preview" },
           cur ? el("img", { src: cur.url, alt: "" }) : null,
           many ? el("span", { class: "count", text: `${sel + 1}/${photos.length}` }) : null,
@@ -720,7 +720,7 @@
           el("button", { type: "button", class: "btn light small", disabled: sel === 0, onclick: () => move(-1) }, "← Move"),
           el("button", { type: "button", class: "btn light small", disabled: sel === 0, onclick: () => makeCover() }, "Make cover"),
           el("button", { type: "button", class: "btn light small", disabled: sel === photos.length - 1, onclick: () => move(1) }, "Move →")) : null,
-        el("p", { class: "media-hint", text: many ? "The cover shows in the shop grid. Buyers swipe to see the rest." : `Tap + to add more angles or close-ups (up to ${MAX_PHOTOS}).` }));
+        el("p", { class: "media-hint", text: many ? "The cover shows in the shop grid. Buyers swipe to see the rest." : `Tap + to add more angles or close-ups (up to ${MAX_PHOTOS}).` })].filter(Boolean));
     }
     function removeAt(i) {
       if (photos.length === 1) return toast("A post needs at least one photo. Add another first, then remove this one.", "err");
@@ -765,16 +765,26 @@
             el("label", { class: "field" }, el("span", { text: label }),
               el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: String(def), value: d._ship[k], id: `ship-${k}`, oninput: (e) => { d._ship[k] = e.target.value; } })))),
         el("small", { text: "Leave a box empty to use the shop's default (shown greyed out). Use 0 for free delivery. When a buyer orders several items, they pay the highest delivery cost among them." }));
+      // The piece's own size, near the top because buyers see it. Saved as width and height in cm, typed in inches.
+      const sizeNote = el("small");
+      const showSize = () => { const t = specOf({ width: d.width, height: d.height }); sizeNote.textContent = t ? `Customers see: ${t}` : "Customers see no size yet. For stickers or keychains you can fill just one."; };
+      const sizeFields = el("div", { class: "field", id: "piece-size", oninput: showSize },
+        el("span", { text: "Size of the piece (customers see this)" }),
+        el("div", { class: "row2" },
+          el("label", { class: "field" }, el("span", { text: "Width, side to side (in)" }), inchBox(d, "width", { placeholder: "8", id: "piece-width" })),
+          el("label", { class: "field" }, el("span", { text: "Length, top to bottom (in)" }), inchBox(d, "height", { placeholder: "10", id: "piece-length" }))),
+        sizeNote);
+      showSize();
       // Packed weight and box size: used to get live Chit Chats delivery prices at checkout. Without them, the
       // delivery costs above are charged.
       const pc = (d._parcel = d._parcel || { weight: (d.parcel && d.parcel.weight) || "", l: (d.parcel && d.parcel.l) || "", w: (d.parcel && d.parcel.w) || "", hs: d.hsCode || "" });
       const pIn = (k, ph, extra = {}) => el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: ph, value: pc[k], id: `parcel-${k}`, oninput: (e) => { pc[k] = e.target.value; }, ...extra });
       const parcelFields = el("div", { class: "field" },
-        el("span", { text: `Packed for shipping${editing && !needsPrice(existing) ? "" : " (required)"}` }),
+        el("span", { text: `Parcel for shipping, not shown to customers${editing && !needsPrice(existing) ? "" : " (required)"}` }),
         el("div", { class: "fees" },
-          el("label", { class: "field" }, el("span", { text: "Weight (g)" }), pIn("weight", "e.g. 1200")),
-          el("label", { class: "field" }, el("span", { text: "Length (in)" }), inchBox(pc, "l", { placeholder: "14", id: "parcel-l" })),
-          el("label", { class: "field" }, el("span", { text: "Width (in)" }), inchBox(pc, "w", { placeholder: "14", id: "parcel-w" }))),
+          el("label", { class: "field" }, el("span", { text: "Parcel weight (g)" }), pIn("weight", "e.g. 1200")),
+          el("label", { class: "field" }, el("span", { text: "Parcel length (in)" }), inchBox(pc, "l", { placeholder: "14", id: "parcel-l" })),
+          el("label", { class: "field" }, el("span", { text: "Parcel width (in)" }), inchBox(pc, "w", { placeholder: "14", id: "parcel-w" }))),
         el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
           el("input", { type: "text", placeholder: "Leave empty for the usual code (e.g. 9701.91.0000 for paintings)", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
         el("small", { text: `${d.parcel && d.parcel.kind === "envelope" ? "This one ships in a padded envelope: enter the envelope's size and its packed weight." : "Pack the piece as you'd ship it, then weigh and measure the box."} Buyers see today's Chit Chats price for these numbers, taken as ${inches(d.parcel && Number(d.parcel.h) > 0 ? d.parcel.h : 5.08)} inches thick; without them, the delivery costs above are used.` }));
@@ -813,6 +823,7 @@
         el("div", { class: "sheet-body" },
           el("label", { class: "field" }, el("span", { text: "Title" }), bind("title", { type: "text", placeholder: "e.g. Rose Lantern", maxlength: 80 })),
           el("label", { class: "field" }, el("span", { text: "Caption" }), bind("description", { tag: "textarea", placeholder: "Write a caption… what inspired it, colours, story" })),
+          sizeFields,
           el("div", { class: "field" }, el("span", { text: "Category" }), catChips),
           colourFields,
           el("label", { class: "field" }, el("span", { text: "Buyer's choices (optional)" }),
@@ -828,10 +839,6 @@
           parcelFields,
           el("label", { class: "field" }, el("span", { text: "Medium (optional)" }), bind("medium", { type: "text", list: "mediums", placeholder: "e.g. Acrylic on canvas, Vinyl" }),
             el("datalist", { id: "mediums" }, MEDIUMS.map((m) => el("option", { value: m })))),
-          el("div", { class: "row2" },
-            el("label", { class: "field" }, el("span", { text: "Width (inches, optional)" }), inchBox(d, "width", { placeholder: "16" })),
-            el("label", { class: "field" }, el("span", { text: "Height (inches, optional)" }), inchBox(d, "height", { placeholder: "20" }))),
-          el("small", { class: "muted", style: "margin-top:-8px", text: "Leave the size empty for stickers or keychains, or fill one side (e.g. 3 inches)." }),
           el("label", { class: "field" }, el("span", { text: "Photo description" }), bind("alt", { type: "text", placeholder: "What the photo shows (read aloud to blind visitors)" }), el("small", { text: "Optional. If empty, the title is used." })),
           el("div", { class: "progress", hidden: true, id: "progress" }, el("i")),
           el("button", { class: "btn block", type: "button", onclick: () => share() }, editing ? "Save changes" : "Share to shop")));
@@ -870,7 +877,7 @@
       const size = (v) => { const n = Math.round(Number(v) * 100) / 100; return String(v ?? "").trim() !== "" && n > 0 ? n : undefined; };
       const width = size(d.width), height = size(d.height), medium = String(d.medium || "").trim() || undefined;
       if (String(d.width ?? "").trim() !== "" && width === undefined) return toast("Width must be a number above 0, or empty.", "err");
-      if (String(d.height ?? "").trim() !== "" && height === undefined) return toast("Height must be a number above 0, or empty.", "err");
+      if (String(d.height ?? "").trim() !== "" && height === undefined) return toast("Length must be a number above 0, or empty.", "err");
       // Delivery costs: kept only for the countries filled in.
       const ship = {};
       for (const [k, label] of [["CA", "Canada"], ["US", "USA"], ["IN", "India"]]) {
