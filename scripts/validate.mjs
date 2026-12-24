@@ -58,6 +58,7 @@ if (data) {
     if (p.options !== undefined && (!Array.isArray(p.options) || p.options.some((o) => !o || typeof o.name !== "string" || !o.name.trim() || !Array.isArray(o.choices) || !o.choices.length))) errors.push(`${where}: options should be a list of { name, choices }`);
     if (p.group !== undefined && (typeof p.group !== "string" || !p.group.trim())) errors.push(`${where}: group should be the design's name`);
     if (p.swatch !== undefined && !/^#[0-9a-f]{3,8}$/i.test(String(p.swatch))) errors.push(`${where}: swatch should be a colour like #bcdccf`);
+    if (p.parcel && p.parcel.kind !== undefined && p.parcel.kind !== "envelope") errors.push(`${where}: parcel.kind can only be "envelope" (or left out for a box)`);
     if (p.hsCode !== undefined && !/^\d{6,10}$/.test(String(p.hsCode).replace(/\D/g, ""))) errors.push(`${where}: hsCode should be 6 to 10 digits, like 9701.91.0000`);
     if (p.shipping !== undefined) {
       if (typeof p.shipping !== "object" || p.shipping === null) errors.push(`${where}: shipping must be an object like { "CA": 15, "US": 25, "IN": 30 }`);

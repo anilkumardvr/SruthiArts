@@ -465,21 +465,27 @@ const HS_BY_CATEGORY = { originals: "9701910000", prints: "4911914040", "ludo-bo
 const hs10 = (code) => { const d = String(code || "").replace(/\D/g, "").slice(0, 10); return d.length >= 6 ? d.padEnd(10, "0") : ""; };
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 const DEFAULT_DEPTH = 5; // cm, about 2 inches
+// Paintings on paper go in a padded envelope (parcel.kind "envelope"), which Chit Chats calls a thick envelope and prices
+// lower. Together they stay one while they fit its Slim limits: 0.75 in (1.9 cm) thick and 10 oz (283 g). Anything
+// bigger, or an order with a boxed piece in it, ships as a parcel.
+const ENVELOPE_MAX = { z: 1.9, weight: 283 };
 function parcelOf(entries, settings) {
   // entries: [{ item, qty }]. Null when any piece has no weight or size yet.
   // The Studio asks for the packed weight and size, so nothing is added unless settings.shipping.packingGrams is set.
   const s = (settings && settings.shipping) || {};
   const packing = num(s.packingGrams);
-  let weight = packing, x = 0, y = 0, z = 0;
+  let weight = packing, x = 0, y = 0, z = 0, flat = true;
   for (const { item, qty } of entries) {
     const p = item.parcel || {};
     const w = num(p.weight), l = num(p.l), wd = num(p.w), h = num(p.h) || DEFAULT_DEPTH;
     if (!w || !l || !wd) return null;
+    if (p.kind !== "envelope") flat = false;
     weight += w * qty;
     const [a, b] = [Math.max(l, wd), Math.min(l, wd)];
     x = Math.max(x, a); y = Math.max(y, b); z += h * qty;
   }
-  return { weight: Math.ceil(weight), x: Math.ceil(x), y: Math.ceil(y), z: Math.ceil(z) };
+  if (flat && z <= ENVELOPE_MAX.z && weight <= ENVELOPE_MAX.weight) return { type: "thick_envelope", weight: Math.ceil(weight), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, z: Math.round(z * 10) / 10 };
+  return { type: "parcel", weight: Math.ceil(weight), x: Math.ceil(x), y: Math.ceil(y), z: Math.ceil(z) };
 }
 const FEE_FIELDS = ["postage_fee", "insurance_fee", "delivery_fee", "tariff_fee", "broker_conveyance_fee", "shipment_items_fee", "fda_prior_notification_fee", "ioss_customs_duty_fee", "ioss_broker_line_item_fee", "union_handling_fee", "union_handling_broker_fee"];
 function rateOptions(rates) {
@@ -578,7 +584,7 @@ async function shippingQuote(env, request) {
     name: delivery.name, address_1: a.line1, address_2: a.line2, city: a.city, province_code: a.region, postal_code: a.postal, country_code: a.country,
     ...(delivery.phone ? { phone: delivery.phone } : {}),
     description: "Handmade artwork", value: money(value), value_currency: "cad", package_contents: "merchandise",
-    package_type: "parcel", size_unit: "cm", size_x: box.x, size_y: box.y, size_z: box.z, weight_unit: "g", weight: box.weight,
+    package_type: box.type, size_unit: "cm", size_x: box.x, size_y: box.y, size_z: box.z, weight_unit: "g", weight: box.weight,
     postage_type: "unknown", ship_date: "today",
     ...(intl ? { line_items: entries.map(({ item, qty }) => ({
       quantity: qty, description: clean(`Handmade ${item.category ? String(item.category).replace(/-/g, " ") : "artwork"}: ${item.title}`, 120),

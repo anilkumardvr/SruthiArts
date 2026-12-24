@@ -777,7 +777,7 @@
           el("label", { class: "field" }, el("span", { text: "Width (in)" }), inchBox(pc, "w", { placeholder: "14", id: "parcel-w" }))),
         el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
           el("input", { type: "text", placeholder: "Leave empty for the usual code (e.g. 9701.91.0000 for paintings)", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
-        el("small", { text: `Pack the piece as you'd ship it, then weigh and measure the box. Buyers see today's Chit Chats price for these numbers, with the box taken as ${inches(d.parcel && Number(d.parcel.h) > 0 ? d.parcel.h : 5.08)} inches deep; without them, the delivery costs above are used.` }));
+        el("small", { text: `${d.parcel && d.parcel.kind === "envelope" ? "This one ships in a padded envelope: enter the envelope's size and its packed weight." : "Pack the piece as you'd ship it, then weigh and measure the box."} Buyers see today's Chit Chats price for these numbers, taken as ${inches(d.parcel && Number(d.parcel.h) > 0 ? d.parcel.h : 5.08)} inches thick; without them, the delivery costs above are used.` }));
       // "See it framed": off unless switched on. The buyer sees the painting in a frame first, with a note that the
       // frame isn't for sale.
       const fr = (d._frame = d._frame || { on: d.framed === true, path: d.frameImage || "", url: d.frameImage ? imgUrl(d.frameImage) : "", blob: null, ext: "" });
@@ -930,7 +930,7 @@
         if (stockWith) { item.stockWith = stockWith; item.status = "available"; delete item.quantity; } else delete item.stockWith;
         if (auction) item.auction = auction; else delete item.auction; // switched off on edit: back to a fixed price
         if (Object.keys(ship).length) item.shipping = ship; else delete item.shipping;
-        if (Object.keys(pv).length) item.parcel = { ...pv, ...(editing && existing.parcel && Number(existing.parcel.h) > 0 ? { h: existing.parcel.h } : {}) }; else delete item.parcel; // keep a depth set earlier
+        if (Object.keys(pv).length) item.parcel = { ...pv, ...(editing && existing.parcel && Number(existing.parcel.h) > 0 ? { h: existing.parcel.h } : {}), ...(editing && existing.parcel && existing.parcel.kind === "envelope" ? { kind: "envelope" } : {}) }; else delete item.parcel; // keep a depth or padded envelope set earlier
         if (hsCode) item.hsCode = hsCode; else delete item.hsCode;
         if (fr.on) { item.framed = true; item.frameImage = fr.path; } else { delete item.framed; delete item.frameImage; }
         if (d.bestseller === true) item.bestseller = true; else delete item.bestseller;
