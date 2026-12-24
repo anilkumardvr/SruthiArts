@@ -495,7 +495,7 @@ function rateOptions(rates) {
     let pre = FEE_FIELDS.reduce((t, k) => t + (Number(r[k]) || 0), 0);
     if (!(pre > 0)) pre = (Number(r.payment_amount) || 0) - (Number(r.federal_tax) || 0) - (Number(r.provincial_tax) || 0);
     if (!(pre > 0)) continue;
-    out.push({ id: clean(r.postage_type, 60), label: clean(r.postage_description || r.postage_type, 80), days: clean(r.delivery_time_description, 80), tracked: clean(r.tracking_type_description, 60), price: Number(money(pre)) });
+    out.push({ id: clean(r.postage_type, 60), label: clean(r.postage_description || r.postage_type, 80), days: clean(r.delivery_time_description, 80), tracked: clean(r.tracking_type_description, 60), price: Number(money(pre)), ...(Number(r.tariff_fee) > 0 ? { duty: Number(money(Number(r.tariff_fee))) } : {}) }); // duty: the part of the price that is import duty
   }
   out.sort((a, b) => a.price - b.price);
   const seen = new Set();
@@ -560,7 +560,7 @@ async function shippingQuote(env, request) {
   const wanted = readWanted(body);
   const sig = await quoteSig(wanted, delivery);
   // Same cart and address within the hour: reuse the quote (no new Chit Chats call).
-  const cached = await env.ORDERS.get(`shipsig1:${sig}`, "json");
+  const cached = await env.ORDERS.get(`shipsig2:${sig}`, "json");
   if (cached && cached.id && cached.options) return json({ id: cached.id, options: cached.options });
   // At most 30 fresh quotes an hour from one connection (each one is a Chit Chats call).
   const ip = request.headers.get("cf-connecting-ip") || "local";
@@ -612,7 +612,7 @@ async function shippingQuote(env, request) {
   const id = crypto.randomUUID();
   const rec = { id, sig, options, box, at: Date.now() };
   await env.ORDERS.put(`shipq:${id}`, JSON.stringify(rec), { expirationTtl: 3 * 3600 });
-  await env.ORDERS.put(`shipsig1:${sig}`, JSON.stringify({ id, options }), { expirationTtl: 3600 });
+  await env.ORDERS.put(`shipsig2:${sig}`, JSON.stringify({ id, options }), { expirationTtl: 3600 });
   return json({ id, options });
 }
 // The live price the buyer chose, if the quote is still valid for this exact cart and address; else null.
