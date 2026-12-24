@@ -28,6 +28,9 @@ export type Painting = {
   swatch?: string; // CSS colour for its swatch, e.g. "#bcdccf"
   // Painted to order: this colour has no count of its own and draws from the one kept by the item with this id.
   stockWith?: string;
+  // "See it framed": frameImage is the painting alone, squared up, drawn into a frame in the viewer. Display only.
+  framed?: boolean;
+  frameImage?: string;
   bestseller?: boolean; // shown first in the shop with a "Bestseller" tag
   // Choices the buyer makes for this piece (made to order), e.g. { name: "Numbers", choices: ["Roman", "Standard"] }.
   // They don't change the price or stock; the choice goes with the order.
@@ -137,6 +140,7 @@ export const stockOf = (p: Painting) => (p.status === "sold" ? 0 : Number.isFini
 // Items with the same stock id draw from one shared count (blank pieces painted in the colour the buyer picks).
 export const stockId = (p: Painting) => p.stockWith || p.id;
 export const sharesStock = (ps: Painting[], p: Painting) => ps.some((x) => x !== p && stockId(x) === stockId(p));
+export const isFramed = (p: Painting) => p.framed === true && Boolean(p.frameImage);
 export const isSold = (p: Painting) => stockOf(p) === 0;
 export const isAuction = (p: Painting) => Boolean(p.auction && typeof p.auction === "object");
 export const stockLabel = (p: Painting) => { const n = stockOf(p); return n === 0 ? "Sold out" : `${n} available`; };

@@ -43,6 +43,7 @@ if (data) {
     if ((p.images || []).length > 10) warnings.push(`${where}: has ${p.images.length} photos; 10 or fewer keeps the page fast`);
     if (!Number.isInteger(p.quantity) || p.quantity < 0) errors.push(`${where}: quantity must be a whole number, 0 or more`);
     if (p.paypalLink && !/^https:\/\//.test(p.paypalLink)) errors.push(`${where}: paypalLink must start with https://`);
+    if (p.framed && !existsSync(join(SITE, p.frameImage))) errors.push(`${where}: framed picture not found at site/${p.frameImage}`);
     if (p.stockWith !== undefined) {
       const holder = data.paintings.find((x) => x.id === p.stockWith);
       if (!holder || holder === p) errors.push(`${where}: stockWith must be the id of another item`);
@@ -127,7 +128,7 @@ if (data) {
   for (const ph of workPhotos) if (!existsSync(join(SITE, ph))) errors.push(`content/pages.json: works photo or video not found at site/${ph}`);
 
   // Unused images are harmless but usually a mistake
-  const used = new Set([...(data.paintings || []).flatMap((p) => p.images || [p.image]), pg.about && pg.about.photo, ...workPhotos].filter(Boolean));
+  const used = new Set([...(data.paintings || []).flatMap((p) => [...(p.images || [p.image]), p.frameImage]), pg.about && pg.about.photo, ...workPhotos].filter(Boolean));
   for (const f of readdirSync(join(SITE, "images/paintings"))) {
     if (!used.has(`images/paintings/${f}`)) warnings.push(`images/paintings/${f} is not used on the page`);
   }

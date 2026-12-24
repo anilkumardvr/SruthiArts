@@ -506,3 +506,14 @@ table.bids tr.top td { font-weight: 600; }
 .font-pv-sub { font-size: 1.3rem; }
 
 .swatch-field input[type="color"] { width: 64px; height: 40px; padding: 2px; border-radius: 10px; cursor: pointer; }
+
+/* Framed picture: corner picker and the small sample in the post form */
+.corner-stage { position: relative; width: min(100%, calc(66dvh * .75)); margin: 0 auto; touch-action: none; user-select: none; }
+.corner-stage canvas, .corner-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.corner-stage polygon { fill: rgba(200, 50, 107, .12); stroke: #c8326b; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.corner-dot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; background: radial-gradient(circle, #c8326b 0 3px, rgba(255, 255, 255, .85) 4px 11px, #c8326b 12px 13px, transparent 14px); cursor: grab; touch-action: none; }
+.frame-box { display: flex; gap: 14px; align-items: center; }
+.frame-box[hidden] { display: none; }
+.frame-box small { display: block; margin-top: 6px; }
+.frame-sample { flex: none; padding: 8px; background: #fff; border: 7px solid; border-color: #bd8d5e #8f6239 #7d5330 #a87a4b; box-shadow: 0 6px 14px rgba(70, 40, 30, .25); }
+.frame-sample img { display: block; max-width: 84px; max-height: 110px; }

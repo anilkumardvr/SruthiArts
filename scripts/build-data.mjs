@@ -28,6 +28,7 @@ const listed = readdirSync(join(ROOT, "content/items"))
     const qty = Number.isFinite(Number(item.quantity)) ? Math.max(0, Math.floor(Number(item.quantity))) : 1;
     item.quantity = item.status === "sold" ? 0 : qty;
     item.status = item.quantity > 0 ? "available" : "sold";
+    if (item.framed === true && item.frameImage) item.frameImage = relPath(item.frameImage); else { delete item.framed; delete item.frameImage; }
     if (!item.paypalLink) delete item.paypalLink;
     // Auctions: numbers as numbers, end time as a full ISO timestamp (the Studio saves it in UTC).
     if (item.auction && typeof item.auction === "object") {
