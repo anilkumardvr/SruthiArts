@@ -17,7 +17,7 @@
   ];
   const cats = () => (Array.isArray(S.settings.categories) && S.settings.categories.length ? S.settings.categories : DEFAULT_CATS);
   // Suggestions only: the medium is free text and optional (stickers and keychains often have none).
-  const MEDIUMS = ["Acrylic on canvas", "Oil on canvas", "Watercolor", "Gouache", "Mixed media", "Ink on paper", "Pencil on paper", "Acrylic on wood", "Art print", "Vinyl", "Acrylic keychain", "Resin"];
+  const MEDIUMS = ["Acrylic on stretched canvas", "Acrylic on canvas panel", "Acrylic on MDF board", "Acrylic on canvas", "Oil on canvas", "Watercolor", "Gouache", "Mixed media", "Ink on paper", "Pencil on paper", "Acrylic on wood", "Art print", "Vinyl", "Acrylic keychain", "Resin"];
   const CURRENCIES = ["CAD", "USD", "INR", "GBP", "EUR"];
 
   const S = { token: "", user: null, items: [], pages: null, pagesSha: "", settings: {}, settingsSha: "", orders: null, ordersError: "", auctions: null, auctionsError: "", tab: "posts", filter: "all", publish: null, site: {} };
