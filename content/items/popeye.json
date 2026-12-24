@@ -15,10 +15,12 @@
   "date": "2026-12-24T15:34:00",
   "price": 30,
   "parcel": {
-    "kind": "envelope",
     "weight": 100,
     "l": 40.64,
     "w": 26.67,
-    "h": 0.7
-  }
+    "h": 0.7,
+    "kind": "envelope"
+  },
+  "width": 10.16,
+  "height": 13.97
 }
