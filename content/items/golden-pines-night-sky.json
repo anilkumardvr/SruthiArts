@@ -10,5 +10,16 @@
   "medium": "Acrylic on MDF board",
   "quantity": 1,
   "status": "available",
-  "date": "2026-12-24T14:39:00"
+  "date": "2026-12-24T14:39:00",
+  "price": 30,
+  "shipping": {
+    "CA": 15,
+    "US": 20,
+    "IN": 25
+  },
+  "parcel": {
+    "weight": 117,
+    "l": 25.4,
+    "w": 25.4
+  }
 }
