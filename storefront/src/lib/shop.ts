@@ -347,7 +347,7 @@ export const STATES: Record<string, string> = { AL: "Alabama", AK: "Alaska", AZ:
 export function validateBuyer(b: Buyer): [keyof Buyer, string] | null {
   if (b.name.trim().length < 2) return ["name", "Please enter your full name."];
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email.trim())) return ["email", "Please enter a valid email address. Your receipt goes there."];
-  if (b.phone.trim() && !/^[\d\s().-]{6,20}$/.test(b.phone.trim())) return ["phone", "Please enter your phone number using digits only (the country code is added for you)."];
+  if (b.phone.trim() && !/^\+?[\d\s().-]{6,20}$/.test(b.phone.trim())) return ["phone", "Please enter your phone number using digits only (the country code is added for you)."];
   if (b.method === "pickup") return b.phone.trim() ? null : ["phone", "Please add a phone number so Sruthi can arrange the pickup."];
   if (!COUNTRIES.includes(b.country)) return ["country", "We deliver to Canada, the USA and India. Please choose one."];
   if (!b.line1.trim()) return ["line1", "Please enter your street address."];
@@ -360,10 +360,21 @@ export function validateBuyer(b: Buyer): [keyof Buyer, string] | null {
   return null;
 }
 
-// Phone with its country code, e.g. "+1 416 555 0199" or "+91 98765 43210".
+// Phone with its country code, e.g. "+1 416 555 0199" or "+91 98765 43210". Numbers in Canada, the USA and India have
+// 10 digits, so a country code the buyer typed (or autofilled) in front of those is dropped instead of doubled.
 export const fullPhone = (b: Buyer) => {
-  const n = b.phone.trim().replace(/^\+\d{1,3}\s*/, "");
-  return n ? `${DIAL[b.method === "pickup" ? "CA" : b.country] || ""} ${n}`.trim() : "";
+  const dial = DIAL[b.method === "pickup" ? "CA" : b.country] || "";
+  let n = b.phone.trim();
+  const digits = n.replace(/\D/g, "");
+  const extra = digits.length - 10;
+  if (extra > 0 && [dial.slice(1), `00${dial.slice(1)}`, "0"].includes(digits.slice(0, extra))) {
+    let drop = extra, i = 0;
+    for (; drop > 0; i++) if (/\d/.test(n[i])) drop--;
+    n = n.slice(i);
+    n = n.replace(/^[\s).-]+/, "");
+  }
+  if (n.startsWith("+")) return n; // another country's number, already complete
+  return n ? `${dial} ${n}`.trim() : "";
 };
 export const deliveryPayload = (b: Buyer) => ({
   method: b.method, name: b.name.trim(), email: b.email.trim(), phone: fullPhone(b), note: b.note.trim(),
