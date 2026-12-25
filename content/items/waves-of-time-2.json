@@ -1,0 +1,26 @@
+{
+  "title": "Waves of Time -2",
+  "category": "clocks",
+  "image": "images/paintings/waves-of-time-2-my3c7hih0.webp",
+  "images": [
+    "images/paintings/waves-of-time-2-my3c7hih0.webp"
+  ],
+  "alt": "Waves of Time -2",
+  "description": "Waves of Time -2",
+  "width": 29.97,
+  "height": 29.97,
+  "price": 30,
+  "quantity": 1,
+  "status": "available",
+  "date": "2026-12-25T13:41:54",
+  "shipping": {
+    "CA": 20,
+    "US": 25,
+    "IN": 30
+  },
+  "parcel": {
+    "weight": 600,
+    "l": 35.56,
+    "w": 35.56
+  }
+}
