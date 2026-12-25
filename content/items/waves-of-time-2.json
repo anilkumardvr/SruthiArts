@@ -14,8 +14,8 @@
   "status": "available",
   "date": "2026-12-25T13:41:54",
   "shipping": {
-    "CA": 20,
-    "US": 25,
+    "CA": 15,
+    "US": 20,
     "IN": 30
   },
   "parcel": {
