@@ -1,0 +1,26 @@
+{
+  "title": "Waves of Time",
+  "category": "clocks",
+  "image": "images/paintings/waves-of-time-my3c4nl10.webp",
+  "images": [
+    "images/paintings/waves-of-time-my3c4nl10.webp"
+  ],
+  "alt": "Waves of Time",
+  "description": "Waves of Time",
+  "width": 29.97,
+  "height": 29.97,
+  "price": 25,
+  "quantity": 1,
+  "status": "available",
+  "date": "2026-12-25T13:39:42",
+  "shipping": {
+    "CA": 15,
+    "US": 20,
+    "IN": 30
+  },
+  "parcel": {
+    "weight": 600,
+    "l": 35.56,
+    "w": 35.56
+  }
+}
