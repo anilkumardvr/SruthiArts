@@ -19,6 +19,8 @@ function CurrencyNote() {
     <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
       <span>Prices in</span>
       <select
+        id="display-currency"
+        name="display-currency"
         aria-label="Show prices in"
         value={display}
         onChange={(e) => chooseCurrency(e.target.value as typeof display)}
