@@ -777,7 +777,8 @@
       showSize();
       // Packed weight and box size: used to get live Chit Chats delivery prices at checkout. Without them, the
       // delivery costs above are charged.
-      const pc = (d._parcel = d._parcel || { weight: (d.parcel && d.parcel.weight) || "", l: (d.parcel && d.parcel.l) || "", w: (d.parcel && d.parcel.w) || "", hs: d.hsCode || "" });
+      const HS_PAINTING = "9701.91.00.00"; // filled in for new paintings; hand-painted clocks, prints and games have their own codes
+      const pc = (d._parcel = d._parcel || { weight: (d.parcel && d.parcel.weight) || "", l: (d.parcel && d.parcel.l) || "", w: (d.parcel && d.parcel.w) || "", hs: d.hsCode || (!editing && d.category === "originals" ? HS_PAINTING : "") });
       const pIn = (k, ph, extra = {}) => el("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: ph, value: pc[k], id: `parcel-${k}`, oninput: (e) => { pc[k] = e.target.value; }, ...extra });
       const parcelFields = el("div", { class: "field" },
         el("span", { text: `Parcel for shipping, not shown to customers${editing && !needsPrice(existing) ? "" : " (required)"}` }),
@@ -818,7 +819,7 @@
           el("label", { class: "field" }, el("span", { text: "This colour" }), bind("variant", { type: "text", id: "var-name", maxlength: 40, placeholder: "e.g. Mint" }))),
         el("label", { class: "field swatch-field" }, el("span", { text: "Swatch" }), swatchIn),
         el("small", { text: "Same design in other colours? Give each colour its own post with the same design name. The shop shows them as one post where buyers tap a colour, and each colour keeps its own photos and price. A new colour of a painted-to-order design joins its shared stock." }));
-      const catChips = el("div", { class: "cat-chips" }, cats().map((c) => el("button", { type: "button", class: "chip", "aria-pressed": String(d.category === c.id), onclick: (e) => { d.category = c.id; [...catChips.children].forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); } }, c.label)));
+      const catChips = el("div", { class: "cat-chips" }, cats().map((c) => el("button", { type: "button", class: "chip", "aria-pressed": String(d.category === c.id), onclick: (e) => { d.category = c.id; if (!editing && (!pc.hs || pc.hs === HS_PAINTING)) { pc.hs = c.id === "originals" ? HS_PAINTING : ""; const hsIn = document.getElementById("parcel-hs"); if (hsIn) hsIn.value = pc.hs; } [...catChips.children].forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); } }, c.label)));
       renderMedia();
       body.replaceChildren(
         media,

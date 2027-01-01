@@ -33,5 +33,10 @@
       ]
     }
   ],
-  "stockWith": "kolam-friends-clock-mint"
+  "stockWith": "kolam-friends-clock-mint",
+  "parcel": {
+    "weight": 800,
+    "l": 35.56,
+    "w": 35.56
+  }
 }

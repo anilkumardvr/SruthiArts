@@ -460,8 +460,8 @@ async function chit(env, method, path, body) {
 // Customs (HS) codes by shop category for US and India parcels; a piece can set its own in the Studio.
 // Chit Chats needs the full 10-digit US code (HTSUS); shorter codes typed in the Studio are padded with zeros.
 //   9701.91.0000 hand-executed paintings · 4911.91.4040 printed pictures, stickers · 9504.90.6000 board games (ludo,
-//   snakes & ladders) · 9105.21.8000 electric wall clocks (analog) · 7117.90.7500 imitation-jewellery keychains
-const HS_BY_CATEGORY = { originals: "9701910000", prints: "4911914040", "ludo-boards": "9504906000", "snakes-and-ladders": "9504906000", clocks: "9105218000", stickers: "4911914040", keychains: "7117907500" };
+//   snakes & ladders) · 9105.21.8010 electric wall clocks (analog; 8000 is not a listed code) · 7117.90.7500 imitation-jewellery keychains
+const HS_BY_CATEGORY = { originals: "9701910000", prints: "4911914040", "ludo-boards": "9504906000", "snakes-and-ladders": "9504906000", clocks: "9105218010", stickers: "4911914040", keychains: "7117907500" };
 const hs10 = (code) => { const d = String(code || "").replace(/\D/g, "").slice(0, 10); return d.length >= 6 ? d.padEnd(10, "0") : ""; };
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 const DEFAULT_DEPTH = 5; // cm, about 2 inches
