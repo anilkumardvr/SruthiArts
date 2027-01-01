@@ -1,0 +1,25 @@
+{
+  "title": "Bappu bomma keepsake box",
+  "category": "ludo-boards",
+  "image": "images/paintings/bappu-bomma-keepsake-box-mydgmaqe0.jpg",
+  "images": [
+    "images/paintings/bappu-bomma-keepsake-box-mydgmaqe0.jpg",
+    "images/paintings/bappu-bomma-keepsake-box-mydgmc4l1.jpg"
+  ],
+  "alt": "Bappu bomma keepsake box",
+  "description": "Bappu bomma keepsake box",
+  "medium": "Acrylic on wood",
+  "width": 22.86,
+  "height": 8.89,
+  "price": 30,
+  "quantity": 1,
+  "status": "available",
+  "date": "2027-01-01T15:43:07",
+  "parcel": {
+    "weight": 500,
+    "l": 35.56,
+    "w": 35.56
+  },
+  "hsCode": "9701.91.00.00",
+  "bestseller": true
+}
