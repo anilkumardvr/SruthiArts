@@ -17,7 +17,7 @@ import { petals } from "@/components/effects";
 import { gmailCompose, openGmailApp } from "@/components/sections";
 import {
   type Buyer, type OrderResult, ApiError, COUNTRIES, DIAL, addressLines, api, countryName, deliveryPayload, fullPhone, regionsFor,
-  etransferAnswer, etransferFor, feeFor, hasParcel, isFramed, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
+  etransferAnswer, etransferFor, feeFor, hasParcel, isFramed, limitText, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
 } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
@@ -90,7 +90,7 @@ function StepsBar({ step }: { step: CartStep }) {
 
 // ---------- Step 1: cart ----------
 function CartView() {
-  const { shop, money, lines, held, setQty, removeLine, closeCart, setCartStep } = useStore();
+  const { shop, money, lines, roomFor, setQty, removeLine, closeCart, setCartStep } = useStore();
   const a = shop.artist;
   return (
     <div className="space-y-4">
@@ -107,7 +107,7 @@ function CartView() {
           <ul className="divide-y">
             {lines.map((c) => {
               const left = Math.min(stockOf(c.p), 20);
-              const max = Math.max(c.qty, left - held(c.p, lineKey(c))); // other lines may use the same stock
+              const max = Math.max(c.qty, roomFor(c.p, lineKey(c))); // other lines may use the same stock or limit
               return (
                 <li key={lineKey(c)} className="flex gap-3.5 py-4 first:pt-0">
                   <img src={c.p.image} alt="" width={80} height={100} loading="lazy" className="bg-muted h-[100px] w-20 shrink-0 rounded-lg object-cover" />
@@ -127,6 +127,7 @@ function CartView() {
               );
             })}
           </ul>
+          {[...new Set(lines.map((c) => limitText(a, c.p.category)).filter(Boolean))].map((t) => <p key={t} className="bg-secondary/60 rounded-xl px-3.5 py-2.5 text-[13px]">{t}</p>)}
           <Totals withFee={false} />
           <Button size="lg" className="w-full" onClick={() => setCartStep("details")}>Checkout</Button>
           <p className={fine}>Pay securely by card, Apple Pay or Google Pay.</p>

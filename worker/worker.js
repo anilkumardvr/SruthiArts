@@ -627,6 +627,70 @@ async function quotedShipping(env, body, wanted, delivery) {
   return o ? { price: Number(money(o.price)), label: o.label, days: o.days, service: o.id } : null;
 }
 
+// ---------- Limit per customer ----------
+// content/settings.json "limits": { "clocks": 2 } is the most one customer can buy from a category, every colour and
+// design together, counting their earlier orders (Studio → Settings → Shop categories). No number means no limit.
+const limitOf = (settings, category) => {
+  const n = Math.floor(Number(((settings && settings.limits) || {})[category]));
+  return n > 0 ? n : 0;
+};
+const categoryLabel = (settings, id) => String(((Array.isArray(settings.categories) ? settings.categories : []).find((c) => c && c.id === id) || {}).label || id).trim();
+// The same customer: the same email (ignoring "+something", and dots in Gmail addresses) or the same phone number.
+function customerKeys(d) {
+  const keys = [];
+  const [name, host] = String((d && d.email) || "").trim().toLowerCase().split("@");
+  if (name && host) {
+    const gmail = host === "gmail.com" || host === "googlemail.com";
+    const base = name.split("+")[0] || name;
+    keys.push(`${gmail ? base.replace(/\./g, "") : base}@${gmail ? "gmail.com" : host}`);
+  }
+  const digits = String((d && d.phone) || "").replace(/\D/g, "");
+  if (digits.length >= 10) keys.push(digits.slice(-10));
+  return keys;
+}
+// How many pieces of each category this customer already has in orders that weren't cancelled, including one still
+// waiting for its payment (order:) and a card payment still being checked (sqtry:). Auction wins don't count.
+async function boughtBefore(env, delivery) {
+  const bought = new Map();
+  const mine = new Set(customerKeys(delivery));
+  if (!env.ORDERS || !mine.size) return bought;
+  const names = [];
+  for (const prefix of ["order:", "sqtry:"]) {
+    let cursor;
+    do { const page = await env.ORDERS.list({ prefix, limit: 1000, cursor }); names.push(...page.keys.map((k) => k.name)); cursor = page.list_complete ? null : page.cursor; } while (cursor && names.length < 5000);
+  }
+  const seen = new Set(); // an order can be in both lists for a moment
+  const kinds = new Map(); // category by item, for orders saved before lines carried it
+  for (const rec of await Promise.all(names.map(async (k) => JSON.parse((await env.ORDERS.get(k)) || "null")))) {
+    const o = rec && rec.order ? rec.order : rec;
+    if (!o || o.status === "cancelled" || o.payment === "auction" || o.test || seen.has(o.number)) continue;
+    if (![...customerKeys(o.delivery), ...customerKeys(o.buyer)].some((k) => mine.has(k))) continue;
+    seen.add(o.number);
+    for (const l of o.items || []) {
+      let kind = l.category;
+      if (!kind) {
+        if (!kinds.has(l.id)) kinds.set(l.id, await loadItem(env, l.id).then((r) => r.data.category).catch(() => "")); // "" = post deleted since
+        kind = kinds.get(l.id);
+      }
+      if (kind) bought.set(kind, (bought.get(kind) || 0) + (Number(l.qty) || 1));
+    }
+  }
+  return bought;
+}
+async function checkLimits(env, settings, lines, delivery) {
+  const taking = new Map();
+  for (const l of lines) if (limitOf(settings, l.category)) taking.set(l.category, (taking.get(l.category) || 0) + l.qty);
+  if (!taking.size) return;
+  const rule = (kind) => `${categoryLabel(settings, kind)} are limited to ${limitOf(settings, kind)} per customer.`;
+  for (const [kind, n] of taking) if (n > limitOf(settings, kind)) throw new HttpError(409, `${rule(kind)} Please lower the quantity in your cart. You have not been charged.`, "limit");
+  if (!delivery) return;
+  const bought = await boughtBefore(env, delivery);
+  for (const [kind, n] of taking) {
+    const more = limitOf(settings, kind) - (bought.get(kind) || 0);
+    if (n > more) throw new HttpError(409, `${rule(kind)} ${more > 0 ? `With your earlier order, you can add ${more} more.` : "Your earlier order already reached that limit."} You have not been charged.`, "limit");
+  }
+}
+
 // Checks the cart against the repo (stock, real prices) and works out the delivery fee.
 async function prepareCart(env, body) {
   // Older pages send one item as { itemId, quantity }.
@@ -661,11 +725,12 @@ async function prepareCart(env, body) {
     const parts = sets.length && sets.reduce((t, x) => t + x.qty, 0) === qty ? sets : [{ qty, opts: null }];
     for (const part of parts) {
       const picked = checkChoices(item, part.opts);
-      lines.push({ id, title: `${String(item.title).slice(0, 120)}${picked ? ` (${picked})` : ""}`.slice(0, 250), qty: part.qty, price: Number(money(price)), image: item.image || "", ...(picked ? { options: picked } : {}) });
+      lines.push({ id, title: `${String(item.title).slice(0, 120)}${picked ? ` (${picked})` : ""}`.slice(0, 250), qty: part.qty, price: Number(money(price)), image: item.image || "", category: item.category || "", ...(picked ? { options: picked } : {}) });
     }
     if (delivery) fees.push(itemShipFee(item, delivery, ship));
     if (!parcelOf([{ item, qty }], settings)) unweighed.push(item.title);
   }
+  await checkLimits(env, settings, lines, delivery);
   const subtotal = Number(money(lines.reduce((t, l) => t + l.price * l.qty, 0)));
   // A live Chit Chats price the buyer chose (checked against this exact cart and address), else the manual fees.
   const live = delivery ? await quotedShipping(env, body, wanted, delivery) : null;

@@ -2,7 +2,7 @@ import * as React from "react";
 import { track } from "@/lib/track";
 
 import { type DisplayCurrency, useVisitorCurrency } from "@/lib/currency";
-import { type Buyer, type Painting, type Shop, api, cartOn as cartOnFor, deliveryPayload, emptyBuyer, fetchStock, forgetBuyer, isAuction, loadSavedBuyer, makeMoney, mergeStock, saveBuyer, sharesStock, stockId, stockOf, validateBuyer } from "@/lib/shop";
+import { type Buyer, type Painting, type Shop, api, cartOn as cartOnFor, deliveryPayload, emptyBuyer, fetchStock, forgetBuyer, isAuction, limitOf, limitText, loadSavedBuyer, makeMoney, mergeStock, saveBuyer, sharesStock, stockId, stockOf, validateBuyer } from "@/lib/shop";
 
 // The cart lives in this browser only (localStorage). Prices, stock and delivery fees are checked again by the
 // checkout server, so nothing here decides what a buyer pays.
@@ -52,7 +52,7 @@ type Store = {
   count: number;
   subtotal: number;
   inCart: (id: string) => number;
-  held: (p: Painting, exceptKey?: string) => number; // in the cart from the same stock (every colour of a shared count)
+  roomFor: (p: Painting, exceptKey?: string) => number; // how many more can go in: stock and the limit per customer
   addToCart: (p: Painting, qty: number, opts?: Record<string, string>) => number;
   setQty: (key: string, qty: number) => void; // key: lineKey(line)
   removeLine: (key: string) => void;
@@ -153,18 +153,22 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
     return q && stockId(q) === stockId(p) && lineKey(c) !== exceptKey ? t + c.qty : t;
   }, 0), [cart]); // re-created when the cart changes so readers re-render
 
-  // Returns how many were actually added (stock may cap it).
+  const roomFor = React.useCallback((p: Painting, exceptKey?: string) => {
+    const sameKind = cartRef.current.reduce((t, c) => (lineKey(c) !== exceptKey && paintingsRef.current.find((x) => x.id === c.id)?.category === p.category ? t + c.qty : t), 0);
+    return Math.max(0, Math.min(Math.min(stockOf(p), 20) - held(p, exceptKey), limitOf(shop.artist, p.category) - sameKind));
+  }, [held, shop.artist]);
+
+  // Returns how many were actually added (stock or the limit per customer may cap it).
   const addToCart = React.useCallback((p: Painting, qty: number, opts?: Record<string, string>) => {
     if (isAuction(p)) return 0; // bids only
     const key = lineKey({ id: p.id, qty: 0, opts });
-    const others = held(p, key);
-    const left = Math.max(0, Math.min(stockOf(p), 20) - others);
+    const left = roomFor(p, key);
     const before = cartRef.current.find((c) => lineKey(c) === key)?.qty || 0;
     const after = Math.min(left, before + qty);
     setCart((cs) => (cs.some((c) => lineKey(c) === key) ? cs.map((c) => (lineKey(c) === key ? { ...c, qty: after } : c)) : after > 0 ? [...cs, { id: p.id, qty: after, ...(opts ? { opts } : {}) }] : cs));
     setBump((b) => b + 1);
     return after - before;
-  }, [setCart, held]);
+  }, [setCart, roomFor]);
 
   const setQty = React.useCallback((key: string, qty: number) => setCart((cs) => cs.map((c) => (lineKey(c) === key ? { ...c, qty } : c))), [setCart]);
   const removeLine = React.useCallback((key: string) => setCart((cs) => cs.filter((c) => lineKey(c) !== key)), [setCart]);
@@ -174,6 +178,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
   const reconcile = React.useCallback((ps: Painting[], cs: CartItem[]) => {
     const notes: string[] = [];
     const used = new Map<string, number>(); // how many of each stock earlier lines already hold
+    const kinds = new Map<string, number>(); // and of each category, for the limit per customer
     const next = cs.flatMap((c) => {
       const p = ps.find((x) => x.id === c.id);
       if (!p) return [];
@@ -182,13 +187,18 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
       const left = stockOf(p) - (used.get(sid) || 0);
       const what = sharesStock(ps, p) && p.group ? `Only ${stockOf(p)} left across all colours of “${p.group}”` : `Only ${stockOf(p)} of “${p.title}” left`;
       if (stockOf(p) === 0) { notes.push(`“${p.title}” has sold out and was removed.`); return []; }
-      if (left <= 0) { notes.push(`${what}, so your cart was updated.`); return []; }
-      if (c.qty > left) { notes.push(`${what}, so your cart was updated.`); used.set(sid, stockOf(p)); return [{ ...c, qty: left }]; }
-      used.set(sid, (used.get(sid) || 0) + c.qty);
-      return [c];
+      const allowed = limitOf(shop.artist, p.category) - (kinds.get(p.category) || 0);
+      const qty = Math.max(0, Math.min(c.qty, left, allowed));
+      if (qty < c.qty) {
+        const note = allowed < left ? `${limitText(shop.artist, p.category)} Your cart was updated.` : `${what}, so your cart was updated.`;
+        if (!notes.includes(note)) notes.push(note);
+      }
+      used.set(sid, (used.get(sid) || 0) + qty);
+      kinds.set(p.category, (kinds.get(p.category) || 0) + qty);
+      return qty === c.qty ? [c] : qty > 0 ? [{ ...c, qty }] : [];
     });
     return { next, notes };
-  }, []);
+  }, [shop.artist]);
 
   const closePiece = React.useCallback(() => setCurrent(-1), []);
 
@@ -298,7 +308,7 @@ export function StoreProvider({ initial, children }: { initial: Shop; children: 
     shop, money, currency, cartEnabled, setPaintings,
     price, approx: vc.approx, display: vc.display, chooseCurrency: vc.choose, canSwitchCurrency: vc.canSwitch,
     current, openPiece, closePiece,
-    lines, count, subtotal, inCart, held, addToCart, setQty, removeLine, clearCart, bump,
+    lines, count, subtotal, inCart, roomFor, addToCart, setQty, removeLine, clearCart, bump,
     cartOpen, cartStep, cartNotes, openCart, showCart, closeCart, setCartStep,
     buyer, setBuyer, savedBuyer, remember, setRemember, rememberBuyer, forgetSavedBuyer, applyStock,
     shipQuote: shipView, chooseShip, retryShip, shipOption, shipPayload,

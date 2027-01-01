@@ -15,10 +15,10 @@ const b64 = (s) => Buffer.from(s).toString("base64");
 const reply = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
 // A pretend world: one repo file per piece (saved with a sha, like GitHub), key-value storage, Square and Resend.
-function world({ items, square = {}, github = {} } = {}) {
+function world({ items, square = {}, github = {}, limits } = {}) {
   const w = { items: {}, sha: {}, kv: new Map(), payments: [], links: new Map(), emails: [], alerts: [], waits: [], keysSeen: new Map(), linkN: 0 };
   for (const [id, x] of Object.entries(items)) { w.items[id] = { title: id, price: 100, quantity: 1, status: "available", category: "originals", ...x }; w.sha[id] = 1; }
-  const settings = { currency: "CAD", square: { enabled: true }, shipping: { CA: 15, US: 25, intl: 40 }, email: "shop@shop.test" };
+  const settings = { currency: "CAD", square: { enabled: true }, shipping: { CA: 15, US: 25, intl: 40 }, email: "shop@shop.test", categories: [{ id: "clocks", label: "Clocks" }], ...(limits ? { limits } : {}) };
   w.square = square; w.github = github;
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(String(url)); const body = init.body ? JSON.parse(init.body) : null; const m = init.method || "GET";
@@ -327,6 +327,49 @@ test("colours sharing one stock: a cart can't take more than the total, and a de
   w.square.decline = true;
   await w.call("/api/square/pay", cart({ rose: 1, mint: 2 }));
   assert.equal(w.payments.length, 0); assert.equal(w.items.mint.quantity, 3); assert.equal(w.items.mint.status, "available");
+});
+
+const limitedShop = () => world({ limits: { clocks: 2 }, items: { ...Object.fromEntries(Object.entries(clocks(9)).map(([k, v]) => [k, { ...v, category: "clocks" }])), waves: { category: "clocks" }, moon: { quantity: 9 } } });
+const as = (email, phone) => ({ delivery: { ...delivery, email, ...(phone ? { phone } : {}) } });
+
+test("limit per customer: 2 clocks in a cart at most, any designs; other pieces aren't limited", async () => {
+  const w = limitedShop();
+  for (const items of [{ mint: 3 }, { rose: 2, peach: 1 }, { rose: 1, mint: 1, waves: 1 }]) {
+    for (const path of ["/api/square/pay", "/api/square/checkout"]) {
+      const r = await w.call(path, cart(items));
+      assert.equal(r.status, 409); assert.equal(r.code, "limit"); assert.match(r.error, /Clocks are limited to 2 per customer/);
+    }
+  }
+  assert.equal(w.payments.length, 0); assert.equal(w.items.mint.quantity, 9); assert.equal(w.items.waves.quantity, 1);
+  assert.equal((await w.call("/api/square/pay", cart({ rose: 1, waves: 1, moon: 4 }))).paid, true);
+});
+
+test("limit per customer: earlier orders count, by email or phone; cancelled ones don't; others can still buy", async () => {
+  const w = limitedShop();
+  let n = 0;
+  const buy = (items, who) => w.call("/api/square/pay", cart(items, who), { ip: `7.7.7.${++n}` });
+  assert.equal((await buy({ rose: 1 }, as("asha.k@gmail.com", "+1 416 555 0101"))).paid, true);
+  const two = await buy({ mint: 2 }, as("asha.k@gmail.com"));
+  assert.equal(two.code, "limit"); assert.match(two.error, /you can add 1 more/);
+  assert.equal((await buy({ mint: 1 }, as("AshaK+x@gmail.com"))).paid, true, "same inbox, second clock");
+  assert.equal((await buy({ peach: 1 }, as("asha.k@gmail.com"))).code, "limit");
+  assert.equal((await buy({ peach: 2 }, as("other@shop.test", "(416) 555-0101"))).code, "limit", "same phone");
+  assert.equal(w.payments.length, 2); assert.equal(w.items.mint.quantity, 7);
+  assert.equal((await buy({ moon: 1 }, as("asha.k@gmail.com"))).paid, true, "other pieces are fine");
+  assert.equal((await buy({ peach: 2 }, as("ravi@shop.test"))).paid, true, "another customer");
+  const first = w.orders().find((o) => o.delivery.phone);
+  await w.call(`/api/admin/orders/${encodeURIComponent(first.key)}`, { status: "cancelled" }, { method: "PATCH", admin: true });
+  assert.equal((await buy({ peach: 1 }, as("asha.k@gmail.com"))).paid, true, "a cancelled order frees its place");
+});
+
+test("limit per customer: orders saved before the limit count too; a declined card doesn't use it up", async () => {
+  const w = limitedShop();
+  w.kv.set("order:8000000000000:SAOLD", JSON.stringify({ number: "SA-OLD", status: "shipped", delivery: { email: "buyer@shop.test" }, items: [{ id: "rose", qty: 1 }, { id: "deleted-post", qty: 1 }] }));
+  assert.equal((await w.call("/api/square/pay", cart({ mint: 2 }))).code, "limit");
+  w.square.decline = true;
+  assert.equal((await w.call("/api/square/pay", cart({ mint: 1 }))).status, 402);
+  w.square.decline = false;
+  assert.equal((await w.call("/api/square/pay", cart({ mint: 1 }))).paid, true);
 });
 
 test("the last shared clock, wanted in different colours at once: sold once", async () => {

@@ -64,6 +64,7 @@ export type Artist = {
   etransfer?: { enabled?: boolean; email?: string };
   square?: { enabled?: boolean; testOnly?: boolean };
   categories?: Category[];
+  limits?: Record<string, number>; // most one customer can buy from a category ({ clocks: 2 })
 };
 
 export type Pages = {
@@ -95,6 +96,18 @@ export const DEFAULT_CATEGORIES: Category[] = [
 export function categoriesOf(a: Artist): Category[] {
   const list = (Array.isArray(a.categories) ? a.categories : []).filter((c) => c && typeof c.id === "string" && typeof c.label === "string" && c.label.trim());
   return list.length ? list : DEFAULT_CATEGORIES;
+}
+
+// Most one customer can buy from this category, all designs and colours together; Infinity without a limit. The
+// checkout server checks it again and also counts the customer's earlier orders.
+export function limitOf(a: Artist, category: string) {
+  const n = Math.floor(Number(a.limits?.[category]));
+  return n > 0 ? n : Infinity;
+}
+// "Clocks are limited to 2 per customer." or "" without a limit.
+export function limitText(a: Artist, category: string) {
+  const n = limitOf(a, category);
+  return n === Infinity ? "" : `${categoriesOf(a).find((c) => c.id === category)?.label || "These"} are limited to ${n} per customer.`;
 }
 
 // Defaults shown when content/pages.json leaves a field empty (same text the old HTML carried).

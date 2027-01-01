@@ -1397,7 +1397,7 @@
 
   // ---------- Settings ----------
   function settingsView() {
-    const d = S.setDraft || (S.setDraft = { ...S.settings, categories: cats().map((c) => ({ ...c })) }); // own copy: edits stay in the draft until saved
+    const d = S.setDraft || (S.setDraft = { ...S.settings, categories: cats().map((c) => ({ ...c })), limits: { ...(S.settings.limits || {}) } }); // own copy: edits stay in the draft until saved
     const saveBar = el("div", { class: "savebar", hidden: !S.dirty }, el("button", { class: "btn light", style: "min-width:auto;margin-right:8px", onclick: () => { S.setDraft = null; S.dirty = false; renderView(); } }, "Discard"), el("button", { class: "btn", onclick: () => saveSettings() }, "Save settings"));
     const dirty = () => { S.dirty = true; saveBar.hidden = false; };
     const inp = (key, label, attrs = {}, hint) => el("label", { class: "field" }, el("span", { text: label }), el("input", { type: "text", ...attrs, value: d[key] || "", oninput: (e) => { d[key] = e.target.value.trim(); dirty(); } }), hint ? el("small", { text: hint }) : null);
@@ -1454,6 +1454,7 @@
       return el("li", {},
         el("input", { type: "text", value: c.label, maxlength: 40, "aria-label": `Name of category ${i + 1}`, oninput: (e) => { c.label = e.target.value; dirty(); } }),
         el("small", { class: "muted", text: `${c.id} · ${n} post${n === 1 ? "" : "s"}` }),
+        el("label", { class: "cat-limit" }, el("span", { text: "Most per customer" }), el("input", { type: "number", inputmode: "numeric", min: 1, step: "1", placeholder: "No limit", value: String(d.limits[c.id] ?? ""), oninput: (e) => { d.limits[c.id] = e.target.value; dirty(); } })),
         el("span", { class: "cat-btns" },
           el("button", { type: "button", class: "btn light small", "aria-label": `Move ${c.label} up`, disabled: i === 0, onclick: () => { d.categories.splice(i - 1, 0, d.categories.splice(i, 1)[0]); dirty(); draw(); } }, "↑"),
           el("button", { type: "button", class: "btn light small", "aria-label": `Move ${c.label} down`, disabled: i === d.categories.length - 1, onclick: () => { d.categories.splice(i + 1, 0, d.categories.splice(i, 1)[0]); dirty(); draw(); } }, "↓"),
@@ -1470,7 +1471,7 @@
     };
     add.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addIt(); } });
     return el("section", { class: "card", style: "--i:1" }, el("h2", { text: "Shop categories" }),
-      el("p", { class: "muted", style: "margin:0", text: "The filter buttons on the shop, in this order. A category only shows on the shop once it has a post." }),
+      el("p", { class: "muted", style: "margin:0", text: "The filter buttons on the shop, in this order. A category only shows on the shop once it has a post. “Most per customer” is how many one person can buy from it in total, earlier orders included; leave it empty for no limit." }),
       list,
       el("div", { class: "cat-add" }, add, el("button", { type: "button", class: "btn light", onclick: addIt }, "Add")));
   }
@@ -1531,6 +1532,14 @@
         if (clean.categories.some((c) => !c.label)) return toast("Every category needs a name.", "err");
         const missing = S.items.find((it) => !clean.categories.some((c) => c.id === it.category));
         if (missing) return toast(`“${missing.title}” is in a category that was removed. Move it first.`, "err");
+        const limits = {};
+        for (const c of clean.categories) {
+          const v = String((clean.limits || {})[c.id] ?? "").trim();
+          if (!v) continue;
+          if (!/^\d+$/.test(v) || Number(v) < 1) return toast(`“Most per customer” for ${c.label} should be a whole number, or empty for no limit.`, "err");
+          limits[c.id] = Number(v);
+        }
+        clean.limits = limits;
       }
       clean.checkoutTest = Boolean(clean.checkoutTest);
       clean.paypal = (clean.paypal || "").replace(/^https?:\/\/(www\.)?paypal\.me\//i, "").replace(/^paypal\.me\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "");

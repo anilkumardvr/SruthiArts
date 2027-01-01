@@ -4,7 +4,7 @@ import { Copy as CopyIcon } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Badge } from "@/components/ui/badge";
 import { FadeImage } from "@/components/fade-image";
-import { cardsOf, categoriesOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, photosOf, reduceMotion, sharesStock, siblingsOf, spec, stockLabel, swatchOf } from "@/lib/shop";
+import { cardsOf, categoriesOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isSold, limitText, photosOf, reduceMotion, sharesStock, siblingsOf, spec, stockLabel, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 import { recordLaunch } from "@/lib/launch";
@@ -91,6 +91,8 @@ export function Gallery() {
           ))}
         </ToggleGroup>
       </div>
+
+      {filter !== "all" && limitText(shop.artist, filter) && <p className="bg-secondary/60 mb-6 rounded-xl px-4 py-2.5 text-sm">{limitText(shop.artist, filter)}</p>}
 
       <ul key={filter} aria-live="polite" className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-7 sm:gap-y-12 md:grid-cols-3 lg:grid-cols-4">
         {!list.length && (

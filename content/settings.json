@@ -40,6 +40,9 @@
       "label": "Stickers"
     }
   ],
+  "limits": {
+    "clocks": 2
+  },
   "etransfer": {
     "enabled": false,
     "email": "sruthiarts444@gmail.com"

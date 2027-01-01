@@ -11,7 +11,7 @@ import { FadeImage } from "@/components/fade-image";
 import { FramedView } from "@/components/framed";
 import { InstagramIcon, PayPalIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
-import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isFramed, isSold, mailto, paypalUrl, photosOf, sharesStock, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
+import { type Painting, optionsOf, cardsOf, groupKey, isBestseller, igHandle, igUrl, isAuction, isFramed, limitOf, limitText, isSold, mailto, paypalUrl, photosOf, sharesStock, siblingsOf, spec, stockLabel, stockOf, swatchOf } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { useStore } from "@/store";
@@ -96,16 +96,16 @@ function Photos({ p, onStep }: { p: Painting; onStep: (d: number) => void }) {
 
 // Viewer buttons when the cart is on: quantity, Add to cart, Buy now.
 function CartBlock({ p }: { p: Painting }) {
-  const { price, inCart, held, addToCart, openCart } = useStore();
-  const left = Math.min(stockOf(p), 20);
+  const { shop, price, inCart, roomFor, addToCart, openCart } = useStore();
+  const limited = limitText(shop.artist, p.category);
+  const left = Math.min(stockOf(p), 20, limitOf(shop.artist, p.category));
   const [qty, setQty] = React.useState(1);
   const [added, setAdded] = React.useState(0);
   // Made-to-order choices (numbers style, numbers colour…): the first choice of each is picked to start.
   const options = optionsOf(p);
   const [opts, setOpts] = React.useState<Record<string, string>>(() => Object.fromEntries(options.map((o) => [o.name, o.choices[0]])));
   const chosen = options.length ? opts : undefined;
-  const have = held(p); // every colour counts when they share one stock
-  const room = left - have;
+  const room = roomFor(p); // counts every colour sharing one stock, and the limit per customer
   return (
     <div className="space-y-3">
       {options.map((o) => (
@@ -133,12 +133,13 @@ function CartBlock({ p }: { p: Painting }) {
       )}
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
         <Button size="lg" disabled={room < 1} onClick={() => setAdded(addToCart(p, qty, chosen))}>
-          {room < 1 ? (have ? "All available are in your cart" : "Sold out") : `Add to cart · ${price(p.price * Math.min(qty, room))}`}
+          {room < 1 ? (limited ? "Limit reached" : "All available are in your cart") : `Add to cart · ${price(p.price * Math.min(qty, room))}`}
         </Button>
         <Button size="lg" variant="outline" onClick={() => { const want = Math.min(qty, inCart(p.id) + Math.max(0, room)); if (inCart(p.id) < want) addToCart(p, want - inCart(p.id), chosen); openCart("details"); }}>
           Buy now
         </Button>
       </div>
+      {limited && <p className="text-muted-foreground text-[13px]">{limited}</p>}
       {added > 0 && (
         <p role="status" className="text-success text-sm">
           Added {added} to your cart.{" "}

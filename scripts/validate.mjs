@@ -93,6 +93,13 @@ if (data) {
     else if (a.music.file && !/^music\/(library\/)?[A-Za-z0-9._-]+\.(mp3|m4a|aac)$/.test(a.music.file)) errors.push("content/settings.json: music.file must be a file in site/music/");
     else if (a.music.file && !existsSync(`site/${a.music.file}`)) errors.push(`content/settings.json: music file site/${a.music.file} is missing`);
   }
+  if (a.limits !== undefined) {
+    if (typeof a.limits !== "object" || a.limits === null || Array.isArray(a.limits)) errors.push('content/settings.json: limits must be an object like { "clocks": 2 }');
+    else for (const [k, v] of Object.entries(a.limits)) {
+      if (!CATEGORIES.includes(k)) errors.push(`content/settings.json: limits.${k} is not one of the shop's categories`);
+      if (!Number.isInteger(v) || v < 1) errors.push(`content/settings.json: limits.${k} must be a whole number, 1 or more`);
+    }
+  }
   if (a.season !== undefined) {
     if (typeof a.season !== "object" || a.season === null) errors.push("content/settings.json: season must be { theme, message }");
     else if (!["auto", "classic", "christmas", "winter", "spring", "summer", "autumn"].includes(a.season.theme)) errors.push("content/settings.json: season.theme must be auto, classic, christmas, winter, spring, summer or autumn");
