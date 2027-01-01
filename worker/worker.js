@@ -1058,6 +1058,7 @@ const SQUARE_DECLINES = {
   INSUFFICIENT_FUNDS: "Your card was declined for insufficient funds. Please try another card.",
   CVV_FAILURE: "The security code (CVV) didn't match. Please check it and try again.",
   ADDRESS_VERIFICATION_FAILURE: "The postal code didn't match your card. Please check it and try again.",
+  EXPIRATION_FAILURE: "The expiry date doesn't match this card. Please check the month and year on the card and try again.",
   INVALID_EXPIRATION: "The expiry date isn't valid. Please check it and try again.",
   INVALID_CARD: "That card number isn't valid. Please check it and try again.",
   CARD_EXPIRED: "That card has expired. Please use another card.",
