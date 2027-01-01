@@ -1,0 +1,24 @@
+{
+  "title": "Kolam boxes",
+  "category": "keychains",
+  "image": "images/paintings/kolam-boxes-mydgqxw10.jpg",
+  "images": [
+    "images/paintings/kolam-boxes-mydgqxw10.jpg",
+    "images/paintings/kolam-boxes-mydgqz301.jpg"
+  ],
+  "alt": "Kolam boxes",
+  "description": "Kolam boxes",
+  "medium": "Acrylic on wood",
+  "width": 16.51,
+  "height": 6.35,
+  "price": 20,
+  "quantity": 2,
+  "status": "available",
+  "date": "2027-01-01T15:46:43",
+  "parcel": {
+    "weight": 400,
+    "l": 35.56,
+    "w": 35.56
+  },
+  "hsCode": "9701.91.00.00"
+}
