@@ -1065,7 +1065,21 @@ const SQUARE_DECLINES = {
   VERIFY_AVS_FAILURE: "The postal code didn't match your card. Please check it and try again.",
   CARD_DECLINED_VERIFICATION_REQUIRED: "Your bank needs to verify this payment. Please try again and complete the check.",
   TRANSACTION_LIMIT: "This amount is over your card's limit. Please try another card.",
+  PAYMENT_LIMIT_EXCEEDED: "This amount is over the limit for card payments. Please message Sruthi.",
+  CARD_NOT_SUPPORTED: "Your card can't be used for this payment. Please try another card (Visa or Mastercard).",
+  UNSUPPORTED_CARD_BRAND: "We can't take this type of card. Please try a Visa or Mastercard.",
+  CARD_DECLINED_CALL_ISSUER: "Your bank declined this payment. Please call your bank to allow it, or try another card.",
+  INVALID_ACCOUNT: "Your bank couldn't match this card to an account. Please check with your bank or try another card.",
+  INVALID_CARD_DATA: "Those card details didn't work. Please check them and try again.",
 };
+// Indian banks keep international online payments switched off until the cardholder turns them on, so a refusal by
+// the bank there needs that hint. Codes with a clear cause of their own (wrong CVV, expired card) keep their message.
+const BANK_REFUSED = new Set(["CARD_DECLINED", "GENERIC_DECLINE", "CARD_NOT_SUPPORTED", "CARD_DECLINED_CALL_ISSUER", "CARD_DECLINED_VERIFICATION_REQUIRED", "INVALID_ACCOUNT", "TRANSACTION_LIMIT"]);
+const INDIA_DECLINE = "Your bank didn't approve this payment. You have not been charged. In your bank's app, switch on international and online payments for this card and check its limit, then try again and finish the OTP step. Or use another Visa or Mastercard.";
+function declineMessage(code, delivery) {
+  if (BANK_REFUSED.has(code) && delivery && delivery.address && delivery.address.country === "IN") return INDIA_DECLINE;
+  return SQUARE_DECLINES[code] || "The payment didn't go through. You have not been charged. Please try again or use another card.";
+}
 async function squarePay(env, request, ctx) {
   if (!squareReady(env)) throw new HttpError(503, "Card payments aren't set up yet. Please choose another way to pay.", "no_square");
   const body = await request.json().catch(() => ({}));
@@ -1116,7 +1130,12 @@ async function squarePay(env, request, ctx) {
     catch (e) { console.log("square pay no answer", number, e.message); unsure = true; continue; }
     if (res.ok && res.data.payment) { pay = res.data.payment; break; }
     code = (res.data && res.data.errors && res.data.errors[0] && res.data.errors[0].code) || "";
-    console.log("square pay failed", number, res.status, code);
+    // Every code Square gave, plus the card's brand and type and the delivery country (never the number), so a decline can be explained.
+    const failed = (res.data && res.data.payment && res.data.payment.card_details && res.data.payment.card_details.card) || {};
+    console.log("square pay failed", number, res.status, code, JSON.stringify({
+      method, to: delivery.address ? delivery.address.country : "", brand: failed.card_brand || "", type: failed.card_type || "",
+      errors: ((res.data && res.data.errors) || []).map((e) => `${e.category || ""}/${e.code || ""}: ${String(e.detail || "").slice(0, 150)}`),
+    }));
     // 409 = the first try with this key is still running.
     if (res.ok || res.status >= 500 || res.status === 408 || res.status === 409 || res.status === 429) { unsure = true; continue; }
     // A plain decline is final. After an unanswered try, "card already used" could mean that try went through.
@@ -1126,7 +1145,7 @@ async function squarePay(env, request, ctx) {
   if (refused || (pay && ["FAILED", "CANCELED"].includes(pay.status))) {
     await putBack(env, lines, number);
     await env.ORDERS.delete(tryKey).catch(() => {});
-    throw new HttpError(402, SQUARE_DECLINES[code] || "The payment didn't go through. You have not been charged. Please try again or use another card.", code ? code.toLowerCase() : "square_failed");
+    throw new HttpError(402, declineMessage(code, delivery), code ? code.toLowerCase() : "square_failed");
   }
   if (!paidInFull(pay, order)) {
     securityLog("square_pay_unclear", request, { number, expected: cents(total), status: pay ? pay.status : "no answer", got: pay ? pay.amount_money : null });

@@ -131,6 +131,14 @@ test("a declined card gives the buyer's own pieces back", async () => {
   assert.equal(w.orders().length, 0); assert.deepEqual(w.keys("sqtry:"), []);
 });
 
+test("an Indian buyer whose bank refuses is told to switch on international payments", async () => {
+  const w = world({ items: { moon: {} }, square: { decline: true } });
+  const address = { line1: "1 Main Rd", line2: "Flat 1", city: "Hyderabad", region: "TS", postal: "500001", country: "IN" };
+  const r = await w.call("/api/square/pay", cart({ moon: 1 }, { delivery: { ...delivery, address } }));
+  assert.equal(r.status, 402); assert.match(r.error, /international and online payments/);
+  assert.equal(w.payments.length, 0); assert.equal(w.items.moon.quantity, 1); assert.equal(w.orders().length, 0);
+});
+
 test("two pieces, one just gone: nothing charged and the other piece is given back", async () => {
   const w = world({ items: { moon: {}, sea: {} } });
   w.github.put = (id) => { if (id === "moon" && w.items.sea.quantity) { w.items.sea = { ...w.items.sea, quantity: 0, status: "sold" }; w.sha.sea++; } };
