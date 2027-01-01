@@ -1,0 +1,26 @@
+{
+  "title": "Red Bride",
+  "category": "originals",
+  "image": "images/paintings/red-bride-mydgunuu0.jpg",
+  "images": [
+    "images/paintings/red-bride-mydgunuu0.jpg",
+    "images/paintings/red-bride-mydgupnb1.jpg"
+  ],
+  "alt": "Red Bride",
+  "description": "Red Bride",
+  "medium": "Acrylic on canvas panel",
+  "width": 25.4,
+  "height": 20.32,
+  "price": 45,
+  "quantity": 1,
+  "status": "available",
+  "date": "2027-01-01T15:49:40",
+  "parcel": {
+    "weight": 200,
+    "l": 24.13,
+    "w": 34.54
+  },
+  "hsCode": "9701.91.00.00",
+  "framed": true,
+  "frameImage": "images/paintings/red-bride-framed-mydgurdt.jpg"
+}
