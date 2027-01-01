@@ -440,7 +440,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
   const pay = async (kind: "card" | "apple_pay" | "google_pay") => {
     const m = kind === "card" ? methods.current.card : kind === "apple_pay" ? methods.current.apple : methods.current.google;
     if (!m || state === "busy" || state === "unclear") return;
-    setMsg(null); setState("busy");
+    setMsg(kind === "card" ? { text: "Checking with your bank. If it asks for a code (OTP) or approval, please finish that step to pay." } : null); setState("busy");
     let sent = false; // the payment has left this page
     try {
       const { lines, buyer, total } = latest.current;
@@ -451,7 +451,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
       };
       const t = await (kind === "card" ? m.tokenize(verificationDetails) : m.tokenize());
       if (t.status !== "OK" || !t.token) {
-        setState("ready");
+        setState("ready"); setMsg(null);
         if (t.status !== "Cancel") setMsg({ text: t.errors?.[0]?.message || "Please check your card details.", error: true });
         return;
       }
@@ -774,17 +774,22 @@ export function CartPanel() {
     </>
   );
   const onOpenChange = (o: boolean) => { if (!o) closeCart(); };
+  // A click in or around the bank's check (3-D Secure) is outside this panel, but must not close the checkout.
+  const keepOpenForBank = (e: { target: EventTarget | null; detail: { originalEvent: Event }; preventDefault: () => void }) => {
+    const t = e.detail.originalEvent.target;
+    if (t instanceof Element && t.closest(".square_threeds_modal")) e.preventDefault();
+  };
 
   if (isPhone) {
     return (
       <Drawer open={cartOpen} onOpenChange={onOpenChange} repositionInputs={false}>
-        <DrawerContent className="h-[92dvh]">{body}</DrawerContent>
+        <DrawerContent className="h-[92dvh]" onPointerDownOutside={keepOpenForBank}>{body}</DrawerContent>
       </Drawer>
     );
   }
   return (
     <Sheet open={cartOpen} onOpenChange={onOpenChange}>
-      <SheetContent className="gap-0">{body}</SheetContent>
+      <SheetContent className="gap-0" onPointerDownOutside={keepOpenForBank}>{body}</SheetContent>
     </Sheet>
   );
 }

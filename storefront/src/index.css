@@ -606,3 +606,6 @@ html, body { overflow-x: clip; }
 @keyframes lb-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .lightbox-overlay[data-state], .lightbox[data-state] { animation: none; } }
 
+/* The bank's "confirm this payment" window (3-D Secure), which Square adds to <body>. The open cart panel turns off
+   clicks on everything outside itself, so turn them back on here or buyers can't type their OTP. */
+.square_threeds_modal { pointer-events: auto; }

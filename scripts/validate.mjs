@@ -172,6 +172,18 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html"))) {
   }
 }
 
+// The shop page's security policy must let payments through: the buyer's bank check (any bank's address) and Google Pay.
+{
+  const html = readFileSync(new URL("../storefront/index.html", import.meta.url), "utf8");
+  const csp = (html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || "";
+  const allows = (name, source) => csp.split(";").map((d) => d.trim().split(/\s+/)).some(([n, ...v]) => n === name && v.includes(source));
+  for (const [name, source, why] of [
+    ["frame-src", "https:", "the buyer's bank can't show its OTP page, so many cards (nearly all Indian ones) can't pay"],
+    ["form-action", "https:", "Square can't send the buyer to their bank's OTP page, so many cards can't pay"],
+    ["connect-src", "https://google.com", "Google Pay won't start in Chrome"],
+  ]) if (!allows(name, source)) errors.push(`storefront/index.html: the security policy's ${name} must include ${source} — without it ${why}`);
+}
+
 warnings.forEach((w) => console.log(`::warning::${w}`));
 errors.forEach((e) => console.log(`::error::${e}`));
 console.log(`\n${errors.length} error(s), ${warnings.length} warning(s)`);
