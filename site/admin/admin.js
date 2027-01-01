@@ -785,9 +785,11 @@
           el("label", { class: "field" }, el("span", { text: "Parcel weight (g)" }), pIn("weight", "e.g. 1200")),
           el("label", { class: "field" }, el("span", { text: "Parcel length (in)" }), inchBox(pc, "l", { placeholder: "14", id: "parcel-l" })),
           el("label", { class: "field" }, el("span", { text: "Parcel width (in)" }), inchBox(pc, "w", { placeholder: "14", id: "parcel-w" }))),
-        el("label", { class: "field" }, el("span", { text: "Customs code (HS), optional" }),
-          el("input", { type: "text", placeholder: "Leave empty for the usual code (e.g. 9701.91.0000 for paintings)", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } })),
         el("small", { text: `${d.parcel && d.parcel.kind === "envelope" ? "This one ships in a padded envelope: enter the envelope's size and its packed weight." : "Pack the piece as you'd ship it, then weigh and measure the box."} Buyers see today's Chit Chats price for these numbers, taken as ${inches(d.parcel && Number(d.parcel.h) > 0 ? d.parcel.h : 5.08)} inches thick; without them, the delivery costs above are used.` }));
+      // US customs (HTS) code for Chit Chats. Empty: the checkout server uses the category's usual code.
+      const hsField = el("label", { class: "field" }, el("span", { text: "HS code (for US shipping)" }),
+        el("input", { type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "e.g. 9701.91.00.00", value: pc.hs, id: "parcel-hs", maxlength: 14, oninput: (e) => { pc.hs = e.target.value; } }),
+        el("small", { text: "The 10-digit US customs code for this piece, with or without dots. Customers don't see it. If empty, the usual code for its category is used." }));
       // "See it framed": off unless switched on. The buyer sees the painting in a frame first, with a note that the
       // frame isn't for sale.
       const fr = (d._frame = d._frame || { on: d.framed === true, path: d.frameImage || "", url: d.frameImage ? imgUrl(d.frameImage) : "", blob: null, ext: "" });
@@ -836,6 +838,7 @@
             el("label", { class: "field" }, el("span", { text: `Price (${S.settings.currency || "CAD"})` }), bind("price", { type: "number", inputmode: "decimal", min: 0, step: "1", placeholder: "249" })),
             sharedNow ? el("div", { class: "field" }, el("span", { text: "Quantity" }), el("small", { text: `${stockOf(existing)} left, shared by all colours. Change it on the post itself, under “Available in any colour”.` })) : el("div", { class: "field" }, el("span", { text: "Quantity" }), el("div", { class: "stepper" }, el("button", { type: "button", "aria-label": "One fewer", onclick: () => qBump(-1) }, "−"), qOut, el("button", { type: "button", "aria-label": "One more", onclick: () => qBump(1) }, "+")))), priceRow),
           shipFields,
+          hsField,
           parcelFields,
           el("label", { class: "field" }, el("span", { text: "Medium (optional)" }), bind("medium", { type: "text", list: "mediums", placeholder: "e.g. Acrylic on canvas, Vinyl" }),
             el("datalist", { id: "mediums" }, MEDIUMS.map((m) => el("option", { value: m })))),
@@ -904,6 +907,11 @@
         pv[k] = Math.round(n * 100) / 100;
       }
       const hsCode = String(pcr.hs || "").trim().replace(/[^\d.]/g, "").slice(0, 14);
+      if (String(pcr.hs || "").trim() && hsCode.replace(/\D/g, "").length !== 10) {
+        const box = document.getElementById("parcel-hs");
+        if (box) { box.scrollIntoView({ block: "center" }); box.focus(); }
+        return toast("The HS code needs 10 digits, like 9701.91.00.00 (or leave it empty).", "err");
+      }
       const prog = document.getElementById("progress"); const bar = prog && prog.firstChild;
       const setP = (p) => { if (prog) { prog.hidden = false; bar.style.width = `${p}%`; } };
       shareBtn.disabled = true;
