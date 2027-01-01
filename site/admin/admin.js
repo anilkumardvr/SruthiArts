@@ -1397,7 +1397,11 @@
 
   // ---------- Settings ----------
   function settingsView() {
-    const d = S.setDraft || (S.setDraft = { ...S.settings, categories: cats().map((c) => ({ ...c })), limits: { ...(S.settings.limits || {}) } }); // own copy: edits stay in the draft until saved
+    if (!S.setDraft) {
+      S.setDraft = structuredClone({ ...S.settings, categories: cats(), limits: S.settings.limits || {} }); // own copy: edits stay in the draft until saved
+      S.setBase = structuredClone(S.setDraft); // as it was before editing, to tell what was changed here
+    }
+    const d = S.setDraft;
     const saveBar = el("div", { class: "savebar", hidden: !S.dirty }, el("button", { class: "btn light", style: "min-width:auto;margin-right:8px", onclick: () => { S.setDraft = null; S.dirty = false; renderView(); } }, "Discard"), el("button", { class: "btn", onclick: () => saveSettings() }, "Save settings"));
     const dirty = () => { S.dirty = true; saveBar.hidden = false; };
     const inp = (key, label, attrs = {}, hint) => el("label", { class: "field" }, el("span", { text: label }), el("input", { type: "text", ...attrs, value: d[key] || "", oninput: (e) => { d[key] = e.target.value.trim(); dirty(); } }), hint ? el("small", { text: hint }) : null);
@@ -1505,8 +1509,12 @@
 
   async function saveSettings() {
     try {
-      const { sha } = await getJson("content/settings.json");
-      const clean = Object.fromEntries(Object.entries(S.setDraft).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
+      const { sha, data: latest } = await getJson("content/settings.json");
+      // Only what was edited here is saved over the latest settings, so a Studio left open on another device (or
+      // since before an update) can't undo a newer change.
+      const draft = { ...latest };
+      for (const k of Object.keys(S.setDraft)) if (JSON.stringify(S.setDraft[k]) !== JSON.stringify((S.setBase || {})[k])) draft[k] = S.setDraft[k];
+      const clean = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
       clean.instagram = (clean.instagram || "").replace(/^@/, "");
       if (clean.shipping) {
         const sh = { ...clean.shipping };
@@ -1559,7 +1567,7 @@
       if (clean.checkoutApi && clean.checkoutMode === "paypal" && !clean.paypalClientId) return toast("Automatic checkout needs the PayPal client ID. Add it, or choose PayPal.me link.", "err");
       if (clean.checkoutApi && clean.checkoutMode === "paypalme" && !clean.paypal && !(clean.square && clean.square.enabled)) return toast("Switch on card checkout (Square) so customers can pay.", "err");
       const r = await putJson("content/settings.json", clean, "Admin: update settings", sha);
-      S.settings = clean; S.settingsSha = r.content.sha; S.dirty = false;
+      S.settings = clean; S.settingsSha = r.content.sha; S.dirty = false; S.setDraft = null;
       toast("Settings saved"); render(true);
       loadOrders().then(renderNavBadges);
     } catch (e) { toast(e.message, "err"); }
