@@ -67,7 +67,7 @@ const b64encode = (str) => { let bin = ""; for (const b of enc.encode(str)) bin 
 const b64decode = (b64) => dec.decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
 
 class HttpError extends Error {
-  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
+  constructor(status, message, code, help) { super(message); this.status = status; this.code = code; this.help = help; }
 }
 
 // ---------- Security logging ----------
@@ -1074,11 +1074,14 @@ const SQUARE_DECLINES = {
   INVALID_CARD_DATA: "Those card details didn't work. Please check them and try again.",
 };
 // Indian banks keep international online payments switched off until the cardholder turns them on, so a refusal by
-// the bank there needs that hint. Codes with a clear cause of their own (wrong CVV, expired card) keep their message.
+// the bank there says so, and the shop page adds how to contact Sruthi for the piece (help: "india"). Codes with a clear cause of their own (wrong CVV, expired card) keep their message.
 const BANK_REFUSED = new Set(["CARD_DECLINED", "GENERIC_DECLINE", "CARD_NOT_SUPPORTED", "CARD_DECLINED_CALL_ISSUER", "CARD_DECLINED_VERIFICATION_REQUIRED", "INVALID_ACCOUNT", "TRANSACTION_LIMIT"]);
-const INDIA_DECLINE = "Your bank didn't approve this payment. You have not been charged. In your bank's app, switch on international and online payments for this card and check its limit, then try again and finish the OTP step. Or use another Visa or Mastercard.";
+const INDIA_DECLINE = "Your payment didn't go through, and you have not been charged. It looks like your bank isn't accepting international transactions on this card.";
+const toIndia = (delivery) => Boolean(delivery && delivery.address && delivery.address.country === "IN");
+// Buyers in India get the contact buttons unless the cause is something they can fix themselves (wrong CVV, expired card).
+const indiaHelp = (code, delivery) => toIndia(delivery) && (BANK_REFUSED.has(code) || !SQUARE_DECLINES[code]);
 function declineMessage(code, delivery) {
-  if (BANK_REFUSED.has(code) && delivery && delivery.address && delivery.address.country === "IN") return INDIA_DECLINE;
+  if (BANK_REFUSED.has(code) && toIndia(delivery)) return INDIA_DECLINE;
   return SQUARE_DECLINES[code] || "The payment didn't go through. You have not been charged. Please try again or use another card.";
 }
 async function squarePay(env, request, ctx) {
@@ -1146,7 +1149,7 @@ async function squarePay(env, request, ctx) {
   if (refused || (pay && ["FAILED", "CANCELED"].includes(pay.status))) {
     await putBack(env, lines, number);
     await env.ORDERS.delete(tryKey).catch(() => {});
-    throw new HttpError(402, declineMessage(code, delivery), code ? code.toLowerCase() : "square_failed");
+    throw new HttpError(402, declineMessage(code, delivery), code ? code.toLowerCase() : "square_failed", indiaHelp(code, delivery) ? "india" : undefined);
   }
   if (!paidInFull(pay, order)) {
     securityLog("square_pay_unclear", request, { number, expected: cents(total), status: pay ? pay.status : "no answer", got: pay ? pay.amount_money : null });
@@ -2334,7 +2337,7 @@ export default {
       const status = e instanceof HttpError ? e.status : 500;
       if (status === 500) console.log("error", e.stack || e.message);
       if (e instanceof HttpError && e.code === "not_found" && pay) securityLog("bad_pay_link", request, { number: pay[1] });
-      return json({ error: e instanceof HttpError ? e.message : "Something went wrong on our side. If you were paying, check your email for a confirmation before trying again.", code: e.code || "error" }, status, headers);
+      return json({ error: e instanceof HttpError ? e.message : "Something went wrong on our side. If you were paying, check your email for a confirmation before trying again.", code: e.code || "error", ...(e instanceof HttpError && e.help ? { help: e.help } : {}) }, status, headers);
     }
   },
   // Every 15 minutes (wrangler.toml → [triggers] crons): settle Square payments. On the hour: unpaid orders lapse.

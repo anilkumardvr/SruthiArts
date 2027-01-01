@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { InstagramIcon } from "@/components/icons";
 import { Stepper } from "@/components/stepper";
 import { petals } from "@/components/effects";
+import { gmailCompose, openGmailApp } from "@/components/sections";
 import {
   type Buyer, type OrderResult, ApiError, COUNTRIES, DIAL, addressLines, api, countryName, deliveryPayload, fullPhone, regionsFor,
   etransferAnswer, etransferFor, feeFor, hasParcel, isFramed, taxFor, squareFor, igHandle, igUrl, postJson, reduceMotion, shipCfg, stockOf, validateBuyer,
@@ -399,13 +400,35 @@ function loadSquare(env: "sandbox" | "production") {
   return sqScript;
 }
 
+// Buyers in India: many banks there block international card payments, so a failed payment points them to Sruthi.
+const INDIA_BANK = "Your payment didn't go through, and you have not been charged. It looks like your bank isn't accepting international transactions on this card.";
+function IndiaPayHelp({ text }: { text: string }) {
+  const { shop, lines } = useStore();
+  const a = shop.artist;
+  const ig = igHandle(a);
+  const items = lines.map((c) => `“${c.p.title}”`).join(", ");
+  const subject = `Payment help from India: ${lines.map((c) => c.p.title).join(", ")}`;
+  const box = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { box.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" }); }, []);
+  return (
+    <div ref={box} role="alert" data-testid="india-pay-help" className="bg-secondary text-secondary-foreground space-y-3 rounded-2xl p-4 text-sm leading-relaxed">
+      <p>{text}</p>
+      <p className="font-medium">Please contact Sruthi to buy {items}.</p>
+      <div className="grid gap-2">
+        {ig && <Button asChild><a href={igUrl(a)} target="_blank" rel="noopener"><InstagramIcon /> Message @{ig}</a></Button>}
+        {a.email && <Button asChild variant="outline"><a href={gmailCompose(a.email, subject)} target="_blank" rel="noopener" onClick={(e) => openGmailApp(e, a.email!, subject)}>Email Team SruthiArts</a></Button>}
+      </div>
+    </div>
+  );
+}
+
 function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d: Done) => void }) {
   const { shop, money, buyer, lines, currency, shipPayload } = useStore();
   const a = shop.artist;
   const { total } = useTotals();
   const [state, setState] = React.useState<"loading" | "ready" | "busy" | "failed" | "unclear">("loading");
   const [wallets, setWallets] = React.useState<{ apple: boolean; google: boolean }>({ apple: false, google: false });
-  const [msg, setMsg] = React.useState<{ text: string; error?: boolean } | null>(null);
+  const [msg, setMsg] = React.useState<{ text: string; error?: boolean; india?: boolean } | null>(null);
   const [sandbox, setSandbox] = React.useState(false);
   const methods = React.useRef<{ card?: SqMethod; apple?: SqMethod; google?: SqMethod }>({});
   const latest = React.useRef({ lines, buyer, total });
@@ -442,6 +465,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
     if (!m || state === "busy" || state === "unclear") return;
     setMsg(kind === "card" ? { text: "Checking with your bank. If it asks for a code (OTP) or approval, please finish that step to pay." } : null); setState("busy");
     let sent = false; // the payment has left this page
+    const india = latest.current.buyer.method === "ship" && latest.current.buyer.country === "IN";
     try {
       const { lines, buyer, total } = latest.current;
       const [givenName, ...rest] = buyer.name.trim().split(/\s+/);
@@ -452,7 +476,9 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
       const t = await (kind === "card" ? m.tokenize(verificationDetails) : m.tokenize());
       if (t.status !== "OK" || !t.token) {
         setState("ready"); setMsg(null);
-        if (t.status !== "Cancel") setMsg({ text: t.errors?.[0]?.message || "Please check your card details.", error: true });
+        // "Invalid" is a typing mistake in the card form; "Error" means the bank's own check (OTP) didn't pass.
+        if (india && t.status === "Error") setMsg({ text: INDIA_BANK, error: true, india: true });
+        else if (t.status !== "Cancel") setMsg({ text: t.errors?.[0]?.message || "Please check your card details.", error: true });
         return;
       }
       setMsg({ text: "Taking payment…" });
@@ -468,7 +494,9 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
         setMsg({ text: code === "payment_unclear" ? (e as Error).message : "We lost the connection while taking your payment, so please don't pay again yet. If it went through, you'll get a confirmation email within about 30 minutes. If not, nothing is charged.", error: true });
         return;
       }
-      setState("ready"); setMsg({ text: (e as Error).message, error: true });
+      setState("ready");
+      if (india && !sent && navigator.onLine) setMsg({ text: INDIA_BANK, error: true, india: true });
+      else setMsg({ text: (e as Error).message, error: true, india: e instanceof ApiError && e.data.help === "india" });
     }
   };
 
@@ -508,7 +536,7 @@ function SquareView({ compact = false, onDone }: { compact?: boolean; onDone: (d
           </Button>
         </>
       )}
-      <Status msg={msg} />
+      {msg?.india ? <IndiaPayHelp text={msg.text} /> : <Status msg={msg} />}
       <p className={fine}>Payments are processed securely by Square. Your card details never touch this site.</p>
     </div>
   );

@@ -294,14 +294,14 @@ export function Works() {
 }
 
 // Opens a new message to the shop in Gmail (in a new tab; signed-in visitors land straight in compose).
-const gmailCompose = (to: string, subject: string) =>
+export const gmailCompose = (to: string, subject: string) =>
   `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}`;
 
 // On phones, open a new message in the Gmail app instead of the browser.
 // Android: an intent that targets the Gmail app, falling back to Gmail in the browser if it isn't installed.
 // iPhone/iPad: Gmail's app link; if nothing opens within a moment (Gmail not installed), the phone's mail app opens instead.
 // Computers keep the link's normal behaviour (Gmail in a new tab).
-function openGmailApp(e: React.MouseEvent<HTMLAnchorElement>, to: string, subject: string) {
+export function openGmailApp(e: React.MouseEvent<HTMLAnchorElement>, to: string, subject: string) {
   const ua = navigator.userAgent;
   const android = /Android/i.test(ua);
   const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
